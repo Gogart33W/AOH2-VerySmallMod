@@ -83,8 +83,7 @@ public class EmpireStabilityManager {
     private static String getScenarioBaselineKey() {
         try {
             int provsSize = (CFG.core != null) ? CFG.core.getProvinSize() : 0;
-            int civsSize = (CFG.core != null) ? CFG.core.getCivsSize() : 0;
-            return "empire_baseline_p" + provsSize + "_c" + civsSize + ".cfg";
+            return "empire_baseline_p" + provsSize + ".cfg";
         } catch (Exception ignored) {
             return "empire_baseline_default.cfg";
         }
@@ -212,10 +211,9 @@ public class EmpireStabilityManager {
             Integer baseCap = startingBaselineCap.get(civID);
             if (baseCap != null && baseCap > 0) {
                 Integer startDyn = startingBaselineDynCap.get(civID);
-                int dynStart = (startDyn != null && startDyn > 0) ? startDyn : dynamicCap;
-                if (startDyn == null || startDyn <= 0) {
-                    startingBaselineDynCap.put(civID, dynStart);
-                }
+                // Якщо старий сейв не мав збереженого startDyn — беремо детерміновану базу (baseCap / 3),
+                // щоб перезапуск гри ніколи не скидав уже прокачаний ліміт!
+                int dynStart = (startDyn != null && startDyn > 0) ? startDyn : Math.max(3, baseCap / 3);
                 int growthBonus = Math.max(0, dynamicCap - dynStart);
                 return baseCap + growthBonus;
             }
