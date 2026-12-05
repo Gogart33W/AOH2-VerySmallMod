@@ -3,7 +3,14 @@ set -e
 
 # Шлях до кореня гри та папки моду
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GAME_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+if [ -f "$SCRIPT_DIR/../../game.jar" ] || [ -f "$SCRIPT_DIR/../../game.jar.original" ]; then
+    GAME_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+elif [ -d "/home/gogart/FastStorage/SteamLibrary/steamapps/common/Age of History 2 Definitive Edition" ]; then
+    GAME_ROOT="/home/gogart/FastStorage/SteamLibrary/steamapps/common/Age of History 2 Definitive Edition"
+else
+    echo "Помилка: не знайдено папку гри (game.jar)!"
+    exit 1
+fi
 
 echo "=== Збірка моду: AOH2 Very Small Mod ==="
 echo "Папка гри: $GAME_ROOT"

@@ -533,20 +533,28 @@ public class Menu_AutoDevelop extends Menu {
     public void rebuild() {
         boolean wasVisible = this.getVisibleM();
         List<MenuElemUI> menuElements = new ArrayList<MenuElemUI>();
-        boolean isUkr = (CFG.lang != null && CFG.lang.get("LANGUAGENAME") != null) 
-                ? CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська") 
-                : true;
+        // Якщо мова Українська або Російська (або невизначена) - відображаємо рідну локалізацію
+        boolean isUkr = true;
+        if (CFG.lang != null && CFG.lang.get("LANGUAGENAME") != null) {
+            String lName = CFG.lang.get("LANGUAGENAME").toLowerCase();
+            if (!lName.contains("укра") && !lName.contains("русс") && !lName.contains("russ")) {
+                isUkr = false;
+            }
+        }
 
         int gw = CFG.GAMEWIDTH;
         int gh = CFG.GAMEHEIGHT;
         int pad = CFG.PADD;
 
-        // 1. Адаптивні пропорційні розміри модального діалогу під реальну роздільну здатність
-        int menuW = Math.min((int)(gw * 0.92f), Math.min(960, gw - pad * 4));
+        // 1. Адаптивні пропорційні розміри модального діалогу під реальну роздільну здатність та UISCALE
+        // На високих UISCALE (3, 4+) або високих роздільних здатностях вікно розширюється, щоб текст не стискався
+        float uiScaleFactor = (CFG.GUI_SCALE > 0) ? (CFG.GUI_SCALE / 2.0f) : 1.0f;
+        int maxTargetW = Math.round(1120f * Math.max(1.0f, uiScaleFactor));
+        int menuW = Math.min((int)(gw * 0.96f), Math.min(maxTargetW, gw - pad * 2));
         int startX = (gw - menuW) / 2;
 
         // Коефіцієнт масштабування висоти від 720p до 1080p+ (0.0 на 720p, 1.0 на 1080p)
-        float hRatio = Math.max(0.0f, Math.min(1.2f, (gh - 720f) / (1080f - 720f)));
+        float hRatio = Math.max(0.0f, Math.min(1.4f, (gh - 720f) / (1080f - 720f)));
 
         // Відстані по висоті (збалансовані інтервали, щоб елементи не налізали і все вміщалося від 720p до 1080p+)
         int gapS = Math.round(5f + 2f * hRatio);
@@ -554,14 +562,14 @@ public class Menu_AutoDevelop extends Menu {
         int gapL = Math.round(12f + 4f * hRatio);
 
         // Висоти елементів меню
-        int titleH = Math.round(36f + 8f * hRatio);
-        int statusH = Math.round(22f + 4f * hRatio);
-        int masterBtnH = Math.round(38f + 6f * hRatio);
-        int colHeaderH = Math.round(24f + 4f * hRatio);
-        int btnH = Math.round(34f + 6f * hRatio);
-        int smallBtnH = Math.round(28f + 4f * hRatio);
-        int actionBtnH = Math.round(38f + 6f * hRatio);
-        int closeBottomH = Math.round(32f + 5f * hRatio);
+        int titleH = Math.round(38f + 8f * hRatio);
+        int statusH = Math.round(24f + 4f * hRatio);
+        int masterBtnH = Math.round(40f + 6f * hRatio);
+        int colHeaderH = Math.round(26f + 4f * hRatio);
+        int btnH = Math.round(36f + 6f * hRatio);
+        int smallBtnH = Math.round(30f + 4f * hRatio);
+        int actionBtnH = Math.round(40f + 6f * hRatio);
+        int closeBottomH = Math.round(34f + 5f * hRatio);
 
         int colGap = Math.round(12f + 6f * hRatio);
         int colW = (menuW - colGap) / 2;
