@@ -505,9 +505,12 @@ public class VassalManager {
                 CFG.core.getProv(provID).updateArmy4(vassalCivID, 0);
                 CFG.core.getProv(provID).updateArmy4(lordCivID, 0);
 
-                // Передаємо право власності та контроль сюзерену
+                // Передаємо право власності та контроль сюзерену, одразу видаємо національне ядро при мирній анексії
                 CFG.core.getProv(provID).setTrueOwnerOfProv(lordCivID);
                 CFG.core.getProv(provID).setCivId(lordCivID, false);
+                if (CFG.core.getProv(provID).getCores() != null && !CFG.core.getProv(provID).getCores().getHaveACore(lordCivID)) {
+                    CFG.core.getProv(provID).getCores().addNewCore(lordCivID, GameCalendar.TURNID);
+                }
 
                 // Покращуємо щастя і прибираємо ризик повстання
                 CFG.core.getProv(provID).setHappi(Math.min(1.0f, CFG.core.getProv(provID).getHappi() * 1.05f));
