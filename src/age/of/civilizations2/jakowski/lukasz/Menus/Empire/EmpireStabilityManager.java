@@ -31,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class EmpireStabilityManager {
     private static final Map<Integer, Integer> startingBaselineCap = new ConcurrentHashMap<Integer, Integer>();
+    private static final Map<Integer, Integer> startingBaselineDynCap = new ConcurrentHashMap<Integer, Integer>();
     private static String loadedBaselineKey = "";
 
     public static class EmpireStats {
@@ -100,11 +101,14 @@ public class EmpireStabilityManager {
             if (GameCalendar.TURNID <= 2) {
                 if (!key.equals(loadedBaselineKey) || startingBaselineCap.isEmpty()) {
                     startingBaselineCap.clear();
+                    startingBaselineDynCap.clear();
                     int civsSize = CFG.core.getCivsSize();
                     for (int c = 1; c < civsSize; c++) {
                         if (CFG.core.getCiv(c) != null && CFG.core.getCiv(c).getNumOfProvs() > 0) {
                             int startProvs = CFG.core.getCiv(c).getNumOfProvs();
+                            int startDyn = computeDynamicCapacity(c);
                             startingBaselineCap.put(c, startProvs);
+                            startingBaselineDynCap.put(c, startDyn);
                         }
                     }
                     loadedBaselineKey = key;
@@ -123,7 +127,8 @@ public class EmpireStabilityManager {
             File f = new File(fileName);
             FileWriter w = new FileWriter(f);
             for (Map.Entry<Integer, Integer> e : startingBaselineCap.entrySet()) {
-                w.write(e.getKey() + "=" + e.getValue() + "\n");
+                int dyn = startingBaselineDynCap.containsKey(e.getKey()) ? startingBaselineDynCap.get(e.getKey()) : 0;
+                w.write(e.getKey() + "=" + e.getValue() + ":" + dyn + "\n");
             }
             w.close();
         } catch (Exception ignored) {
@@ -133,6 +138,7 @@ public class EmpireStabilityManager {
     private static void loadBaselineFile(String fileName) {
         try {
             startingBaselineCap.clear();
+            startingBaselineDynCap.clear();
             File f = new File(fileName);
             if (!f.exists()) return;
             BufferedReader r = new BufferedReader(new FileReader(f));
@@ -141,8 +147,18 @@ public class EmpireStabilityManager {
                 int eq = line.indexOf('=');
                 if (eq > 0) {
                     int c = Integer.parseInt(line.substring(0, eq).trim());
-                    int v = Integer.parseInt(line.substring(eq + 1).trim());
-                    startingBaselineCap.put(c, v);
+                    String val = line.substring(eq + 1).trim();
+                    int colon = val.indexOf(':');
+                    if (colon > 0) {
+                        int v = Integer.parseInt(val.substring(0, colon).trim());
+                        int d = Integer.parseInt(val.substring(colon + 1).trim());
+                        startingBaselineCap.put(c, v);
+                        startingBaselineDynCap.put(c, d);
+                    } else {
+                        int v = Integer.parseInt(val);
+                        startingBaselineCap.put(c, v);
+                        startingBaselineDynCap.put(c, 0);
+                    }
                 }
             }
             r.close();
@@ -150,9 +166,41 @@ public class EmpireStabilityManager {
         }
     }
 
+    private static int computeDynamicCapacity(int civID) {
+        int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
+        long coreEco = 0L;
+        long totalEco = Math.max(0L, CFG.core.getCiv(civID).countEco_WithoutOccupied());
+        for (int i = 0; i < numProvs; i++) {
+            int pID = CFG.core.getCiv(civID).getProvID(i);
+            if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+            if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+            if (CFG.core.getProv(pID).isOccupied()) continue;
+
+            boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
+            float stab = CFG.core.getProv(pID).getProviStability();
+            if (hasCore && stab >= 0.85f) {
+                coreEco += Math.max(0, CFG.core.getProv(pID).getEco());
+            }
+        }
+        long effectiveEco = (coreEco > 0L) ? coreEco : (totalEco / 2L);
+
+        long pop = Math.max(1L, CFG.core.getCiv(civID).countPop());
+        float tech = Math.max(0.0f, CFG.core.getCiv(civID).getTechLevel());
+        float dev = Math.max(0.0f, CFG.core.getCiv(civID).fAverageDevelopment);
+
+        double rawEcoCap = Math.sqrt((double)Math.max(1L, effectiveEco)) * 0.16;
+        float adminEff = 0.70f + tech * 0.50f + dev * 0.40f;
+
+        double ecoPerPop = (double)totalEco / (double)pop;
+        float prosperityMult = Math.max(0.75f, Math.min(1.25f, 0.85f + (float)ecoPerPop * 1.5f));
+
+        return Math.max(3, (int)Math.round(rawEcoCap * adminEff * prosperityMult));
+    }
+
     /**
-     * Повертає жорсткий ліміт ефективного управління:
-     * вдвічі суворіша економічна формула + стартова межа нової гри для збереження початкових імперій.
+     * Повертає ліміт ефективного управління:
+     * на старті партії дорівнює початковим кордонам країни, а далі зростає разом із
+     * прокачкою економіки, технологій та розвитку інтегрованих ядер.
      */
     public static int getGovernanceCapacity(int civID) {
         try {
@@ -160,38 +208,16 @@ public class EmpireStabilityManager {
                 return 5;
             }
             ensureBaseline();
-
-            int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
-            long coreEco = 0L;
-            long totalEco = Math.max(0L, CFG.core.getCiv(civID).countEco_WithoutOccupied());
-            for (int i = 0; i < numProvs; i++) {
-                int pID = CFG.core.getCiv(civID).getProvID(i);
-                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
-                if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
-                if (CFG.core.getProv(pID).isOccupied()) continue;
-
-                boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
-                float stab = CFG.core.getProv(pID).getProviStability();
-                if (hasCore && stab >= 0.85f) {
-                    coreEco += Math.max(0, CFG.core.getProv(pID).getEco());
-                }
-            }
-            long effectiveEco = (coreEco > 0L) ? coreEco : (totalEco / 2L);
-
-            long pop = Math.max(1L, CFG.core.getCiv(civID).countPop());
-            float tech = Math.max(0.0f, CFG.core.getCiv(civID).getTechLevel());
-            float dev = Math.max(0.0f, CFG.core.getCiv(civID).fAverageDevelopment);
-
-            double rawEcoCap = Math.sqrt((double)Math.max(1L, effectiveEco)) * 0.11;
-            float adminEff = 0.70f + tech * 0.50f + dev * 0.40f;
-
-            double ecoPerPop = (double)totalEco / (double)pop;
-            float prosperityMult = Math.max(0.75f, Math.min(1.25f, 0.85f + (float)ecoPerPop * 1.5f));
-
-            int dynamicCap = Math.max(3, (int)Math.round(rawEcoCap * adminEff * prosperityMult));
+            int dynamicCap = computeDynamicCapacity(civID);
             Integer baseCap = startingBaselineCap.get(civID);
             if (baseCap != null && baseCap > 0) {
-                return Math.max(dynamicCap, baseCap);
+                Integer startDyn = startingBaselineDynCap.get(civID);
+                int dynStart = (startDyn != null && startDyn > 0) ? startDyn : dynamicCap;
+                if (startDyn == null || startDyn <= 0) {
+                    startingBaselineDynCap.put(civID, dynStart);
+                }
+                int growthBonus = Math.max(0, dynamicCap - dynStart);
+                return baseCap + growthBonus;
             }
             return dynamicCap;
         } catch (Exception ex) {
