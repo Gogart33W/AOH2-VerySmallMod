@@ -150,11 +150,11 @@ public class EmpireStabilityManager {
             }
         } catch (Exception ignored) {
         }
-        return Math.min(1800, 120 + numProvs * 8);
+        return Math.max(2500, Math.min(35000, 1200 + numProvs * 150));
     }
 
     public static int getDestabilizeDiploCost() {
-        return 25; // 2.5 очка дипломатії
+        return 100; // 10.0 очок дипломатії
     }
 
     public static int getDestabilizeCooldownLeft(int targetCivID) {
@@ -164,7 +164,7 @@ public class EmpireStabilityManager {
     }
 
     /**
-     * Дипломатично-диверсійна дія: підбурювання поневолених та прикордонних провінцій іншої держави.
+     * Дипломатично-диверсійна дія: дороге таємне підбурювання поневолених і вразливих провінцій іншої держави.
      */
     public static boolean destabilizeTarget(int actorCivID, int targetCivID) {
         try {
@@ -179,6 +179,18 @@ public class EmpireStabilityManager {
                 return false;
             }
 
+            // Не можна дестабілізувати власного васала або союзника по альянсу
+            if (CFG.core.getCiv(targetCivID).getPuppetOfCiv() == actorCivID) {
+                CFG.toastM.addM(isUkr ? "Не можна дестабілізувати власного васала!" : "Cannot destabilize your own vassal!", CFG.COLOR_NEGATIVE_2);
+                return false;
+            }
+            int actorAll = CFG.core.getCiv(actorCivID).getAlliance();
+            int targetAll = CFG.core.getCiv(targetCivID).getAlliance();
+            if (actorAll > 0 && actorAll == targetAll) {
+                CFG.toastM.addM(isUkr ? "Не можна дестабілізувати союзника по альянсу!" : "Cannot destabilize an alliance member!", CFG.COLOR_NEGATIVE_2);
+                return false;
+            }
+
             int cd = getDestabilizeCooldownLeft(targetCivID);
             if (cd > 0) {
                 CFG.toastM.addM(isUkr ? ("Зачекайте ще " + cd + " х. перед новою дестабілізацією!") : ("Wait " + cd + " more turns before destabilizing again!"), CFG.COLOR_GOLD);
@@ -189,19 +201,19 @@ public class EmpireStabilityManager {
             int diploCost = getDestabilizeDiploCost();
 
             if (CFG.core.getCiv(actorCivID).getGold() < goldCost) {
-                CFG.toastM.addM(isUkr ? ("Недостатньо золота! Потрібно: " + goldCost) : ("Not enough gold! Need: " + goldCost), CFG.COLOR_NEGATIVE_2);
+                CFG.toastM.addM(isUkr ? ("Недостатньо золота! Потрібно: " + CFG.getNumberWthSpaces("" + goldCost)) : ("Not enough gold! Need: " + CFG.getNumberWthSpaces("" + goldCost)), CFG.COLOR_NEGATIVE_2);
                 return false;
             }
             if (CFG.core.getCiv(actorCivID).getDiploPoints() < diploCost) {
-                CFG.toastM.addM(isUkr ? "Недостатньо очок дипломатії (потрібно 2.5)!" : "Not enough diplomacy points (need 2.5)!", CFG.COLOR_NEGATIVE_2);
+                CFG.toastM.addM(isUkr ? "Недостатньо очок дипломатії (потрібно 10.0)!" : "Not enough diplomacy points (need 10.0)!", CFG.COLOR_NEGATIVE_2);
                 return false;
             }
 
-            // Списуємо ресурси та погіршуємо стосунки
+            // Списуємо ресурси та різко погіршуємо стосунки
             CFG.core.getCiv(actorCivID).setGold(CFG.core.getCiv(actorCivID).getGold() - goldCost);
             CFG.core.getCiv(actorCivID).setDiploPoints(Math.max(0, CFG.core.getCiv(actorCivID).getDiploPoints() - diploCost));
             float curRel = CFG.core.getCiv(targetCivID).getRelationD(actorCivID);
-            CFG.core.getCiv(targetCivID).setRelationD(actorCivID, Math.max(-100.0f, curRel - 15.0f));
+            CFG.core.getCiv(targetCivID).setRelationD(actorCivID, Math.max(-100.0f, curRel - 40.0f));
 
             EmpireStats targetStats = getStats(targetCivID);
             final Map<Integer, Float> vulnScore = new ConcurrentHashMap<Integer, Float>();
@@ -230,32 +242,33 @@ public class EmpireStabilityManager {
                 }
             });
 
-            int maxAffected = Math.max(4, Math.min(20, numProvs / 4));
+            int maxAffected = Math.max(3, Math.min(12, numProvs / 6));
             int affected = Math.min(maxAffected, candidates.size());
-            float riskBoostBase = targetStats.isOverextended ? 0.22f : 0.14f;
-            float happiDropBase = targetStats.isOverextended ? 0.12f : 0.08f;
+            boolean vulnerableEmpire = targetStats.isOverextended || targetStats.poorLiving || targetStats.subjugatedPct >= 25;
+            float riskBoostBase = targetStats.isOverextended ? 0.14f : (vulnerableEmpire ? 0.09f : 0.04f);
+            float happiDropBase = targetStats.isOverextended ? 0.08f : (vulnerableEmpire ? 0.05f : 0.03f);
 
             for (int i = 0; i < affected; i++) {
                 int pID = candidates.get(i);
                 float curHappi = CFG.core.getProv(pID).getHappi();
                 float curRev = CFG.core.getProv(pID).getRevRisk();
                 boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(targetCivID));
-                float mult = hasCore ? 0.85f : 1.25f;
+                float mult = hasCore ? 0.75f : 1.25f;
 
                 CFG.core.getProv(pID).setHappi(Math.max(0.05f, curHappi - happiDropBase * mult));
                 CFG.core.getProv(pID).setRevRisk(Math.min(1.0f, curRev + riskBoostBase * mult));
             }
 
-            destabilizeCooldownUntil.put(targetCivID, GameCalendar.TURNID + 5);
+            destabilizeCooldownUntil.put(targetCivID, GameCalendar.TURNID + 20);
             CFG.menus.updateInGameTopAll(actorCivID);
             CFG.SFXManager.playSound(SFXManager.SFX_CLICK3);
 
             String targetName = CFG.core.getCiv(targetCivID).getCivName();
             String msg = isUkr
-                    ? ("Дестабілізовано " + targetName + ": охоплено " + affected + " провінцій!")
-                    : ("Destabilized " + targetName + ": unrest sparked in " + affected + " provinces!");
-            CFG.toastM.addM(msg, CFG.COLOR_POSITIVE);
-            CFG.toastM.setTimeInView(4000);
+                    ? ("Підривна операція в " + targetName + ": заворушення у " + affected + " пров." + (vulnerableEmpire ? "" : " (слабкий ефект — держава стабільна)"))
+                    : ("Covert operation in " + targetName + ": unrest in " + affected + " prov." + (vulnerableEmpire ? "" : " (weak effect — empire is stable)"));
+            CFG.toastM.addM(msg, vulnerableEmpire ? CFG.COLOR_POSITIVE : CFG.COLOR_GOLD);
+            CFG.toastM.setTimeInView(4500);
             return true;
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
