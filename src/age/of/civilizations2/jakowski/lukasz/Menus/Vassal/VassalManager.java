@@ -9,6 +9,7 @@ import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager
 import age.of.civilizations2.jakowski.lukasz.SFXManager;
 import com.badlogic.gdx.Gdx;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -622,6 +623,136 @@ public class VassalManager {
             CFG.toastM.addM(msg, CFG.COLOR_POSITIVE);
             CFG.toastM.setTimeInView(4500);
             return true;
+        } catch (Exception ex) {
+            CFG.exceptionStack(ex);
+            return false;
+        }
+    }
+
+    /**
+     * Перевіряє, чи володіє держава або її васали всіма провінціями для формування цивілізації.
+     */
+    public static boolean ownAllProvincesWithVassals(int civID) {
+        try {
+            if (CFG.formableCivs_GameData == null || CFG.core == null) return false;
+            int size = CFG.formableCivs_GameData.getProvincesSize();
+            for (int i = 0; i < size; i++) {
+                int pID = CFG.formableCivs_GameData.getProvinceID(i);
+                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                if (CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+                int owner = CFG.core.getProv(pID).getCivId();
+                if (owner == civID) continue;
+                if (owner > 0 && owner < CFG.core.getCivsSize() && CFG.core.getCiv(owner).getPuppetOfCiv() == civID) {
+                    continue;
+                }
+                return false;
+            }
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Повертає кількість провінцій, що належать державі або її васалам для поточної формованої цивілізації.
+     */
+    public static int countFormableProvincesWithVassals(int civID) {
+        int count = 0;
+        try {
+            if (CFG.formableCivs_GameData == null || CFG.core == null) return 0;
+            int size = CFG.formableCivs_GameData.getProvincesSize();
+            for (int i = 0; i < size; i++) {
+                int pID = CFG.formableCivs_GameData.getProvinceID(i);
+                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                if (CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+                int owner = CFG.core.getProv(pID).getCivId();
+                if (owner == civID || (owner > 0 && owner < CFG.core.getCivsSize() && CFG.core.getCiv(owner).getPuppetOfCiv() == civID)) {
+                    count++;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return count;
+    }
+
+    /**
+     * Перевіряє можливість сформувати країну з урахуванням провінцій васалів.
+     */
+    public static boolean canFormCivWithVassals(int civID, String tag, boolean loadData) {
+        try {
+            if (!CFG.doesNotExists_FormableCiv(tag)) return false;
+            if (!CFG.core.isAtPeace(civID)) return false;
+            if (CFG.core.getCiv(civID).getGold() < (long)GameValues.gvFormCiv.COST_OF_FORM_CIVILIZATION_GOLD) return false;
+            if (CFG.core.getCiv(civID).getDiploPoints() < GameValues.gvFormCiv.COST_OF_FORM_CIVILIZATION_DIPLOMACY_POINTS) return false;
+            if (CFG.core.getCiv(civID).getCivId() != CFG.core.getCiv(civID).getPuppetOfCiv()) return false;
+
+            if (loadData) {
+                CFG.loadFormableCiv_GameData(tag);
+            }
+            boolean ok = ownAllProvincesWithVassals(civID);
+            if (loadData && !ok) {
+                CFG.formableCivs_GameData = null;
+            }
+            return ok;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    /**
+     * Формує цивілізацію, дозволяючи зарахувати провінції васалів (не відбираючи їх у васалів).
+     */
+    public static boolean formCivWithVassals(int civID) {
+        try {
+            if (CFG.formableCivs_GameData == null || CFG.core == null) return false;
+            String tag = CFG.formableCivs_GameData.getFormableCivTag();
+            if (CFG.canFormACiv(civID, tag, false)) {
+                return CFG.formCiv(civID);
+            }
+            if (!canFormCivWithVassals(civID, tag, false)) {
+                return false;
+            }
+
+            int origCapital = CFG.core.getCiv(civID).getCapitalProvID();
+            Map<Integer, Integer> savedVassalOwners = new HashMap<Integer, Integer>();
+            int size = CFG.formableCivs_GameData.getProvincesSize();
+            for (int i = 0; i < size; i++) {
+                int pID = CFG.formableCivs_GameData.getProvinceID(i);
+                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                if (CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+                int owner = CFG.core.getProv(pID).getCivId();
+                if (owner != civID && owner > 0 && owner < CFG.core.getCivsSize() && CFG.core.getCiv(owner).getPuppetOfCiv() == civID) {
+                    savedVassalOwners.put(pID, owner);
+                    CFG.core.getProv(pID).setCivId(civID, false);
+                }
+            }
+
+            boolean formed = CFG.formCiv(civID);
+
+            for (Map.Entry<Integer, Integer> entry : savedVassalOwners.entrySet()) {
+                CFG.core.getProv(entry.getKey()).setCivId(entry.getValue(), false);
+            }
+            if (formed && origCapital >= 0 && savedVassalOwners.containsKey(CFG.core.getCiv(civID).getCapitalProvID())) {
+                CFG.core.getCiv(civID).setCapitalProvID(origCapital);
+            }
+
+            if (formed) {
+                CFG.core.buildCivilizationRegions(civID);
+                CFG.core.buildCivilizationsRegions_TextOver(civID);
+                for (Integer vassalID : new java.util.HashSet<Integer>(savedVassalOwners.values())) {
+                    CFG.core.buildCivilizationRegions(vassalID);
+                    CFG.core.buildCivilizationsRegions_TextOver(vassalID);
+                }
+                syncVassalsWithLord(civID);
+                CFG.menus.updateInGameTopAll(civID);
+                CFG.map.getMpB().updateWorldMap_Shaders();
+
+                boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                String newName = CFG.core.getCiv(civID).getCivName();
+                CFG.toastM.addM((isUkr ? "Сформовано державу: " : "Formed civilization: ") + newName + "!", CFG.COLOR_POSITIVE);
+                CFG.toastM.setTimeInView(4500);
+            }
+            return formed;
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
             return false;
