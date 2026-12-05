@@ -6,6 +6,7 @@ package age.of.civilizations2.jakowski.lukasz.Menus.ZRest;
 import age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.Menu_AutoDevelop;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager;
+import age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager;
 
 import age.of.civilizations2.jakowski.lukasz.Button.Button_Rank;
 import age.of.civilizations2.jakowski.lukasz.Button.Button_Speed;
@@ -689,6 +690,15 @@ extends Menu {
             }
 
             @Override
+            public boolean getVisibleE() {
+                try {
+                    return !CFG.SPECTATOR_MODE && CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() > 0;
+                } catch (Exception ignored) {
+                    return false;
+                }
+            }
+
+            @Override
             public Color getColor(boolean isActive) {
                 try {
                     int pCiv = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null) ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
@@ -1205,6 +1215,8 @@ extends Menu {
         });
         this.updateLang();
         this.updateMenuElements_IsInView();
+        EmpireStabilityManager.applyBalanceValues();
+        VassalManager.applyDiplomacyValues();
     }
 
     @Override
@@ -1315,7 +1327,7 @@ extends Menu {
             if (this.getMenuElemsSize() > 14) {
                 extraW += this.getMenuElem(14).getWidthE() + CFG.PADD * 3;
             }
-            if (this.getMenuElemsSize() > 15) {
+            if (this.getMenuElemsSize() > 15 && this.getMenuElem(15).getVisibleE()) {
                 extraW += this.getMenuElem(15).getWidthE() + CFG.PADD * 3;
             }
             IMGManager.getIMG(Images.topBar2).draw2(oSB, iTranslateX + this.getMenuElem(8).getPosXE(), iTranslateY, this.getMenuElem(8).getWidthE() + this.getMenuElem(9).getWidthE() + extraW + CFG.topBox.topBarPaddingRight, IMGManager.getIMG(Images.topBar2).getHeight(), true, false);
@@ -1324,7 +1336,7 @@ extends Menu {
                 int topBarH = IMGManager.getIMG(Images.topBar).getHeight();
                 oSB.setColor(new Color(1.0f, 1.0f, 1.0f, 0.22f));
                 IMGManager.getIMG(Images.pix255).draw(oSB, sepX, iTranslateY + CFG.PADD * 2, 1, topBarH - CFG.PADD * 4);
-                if (this.getMenuElemsSize() > 15) {
+                if (this.getMenuElemsSize() > 15 && this.getMenuElem(15).getVisibleE()) {
                     int sepX2 = iTranslateX + this.getMenuElem(14).getPosXE() + this.getMenuElem(14).getWidthE() + CFG.PADD;
                     IMGManager.getIMG(Images.pix255).draw(oSB, sepX2, iTranslateY + CFG.PADD * 2, 1, topBarH - CFG.PADD * 4);
                 }
