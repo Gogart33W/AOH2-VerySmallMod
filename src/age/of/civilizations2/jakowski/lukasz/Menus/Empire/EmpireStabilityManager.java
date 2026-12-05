@@ -6,6 +6,10 @@ import age.of.civilizations2.jakowski.lukasz.GameManager;
 import age.of.civilizations2.jakowski.lukasz.GameValues.GameValues;
 import age.of.civilizations2.jakowski.lukasz.SFXManager;
 import com.badlogic.gdx.Gdx;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.FileWriter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -26,7 +30,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 3. Васали не навантажують ліміт управління сюзерена, що робить васалізацію вигідною альтернативою.
  */
 public class EmpireStabilityManager {
-    private static final Map<Integer, Integer> destabilizeCooldownUntil = new ConcurrentHashMap<Integer, Integer>();
+    private static final Map<Integer, Integer> startingBaselineCap = new ConcurrentHashMap<Integer, Integer>();
+    private static String loadedBaselineKey = "";
 
     public static class EmpireStats {
         public int numProvs;
@@ -74,16 +79,88 @@ public class EmpireStabilityManager {
         }
     }
 
+    private static String getScenarioBaselineKey() {
+        try {
+            int provsSize = (CFG.core != null) ? CFG.core.getProvinSize() : 0;
+            int civsSize = (CFG.core != null) ? CFG.core.getCivsSize() : 0;
+            return "empire_baseline_p" + provsSize + "_c" + civsSize + ".cfg";
+        } catch (Exception ignored) {
+            return "empire_baseline_default.cfg";
+        }
+    }
+
     /**
-     * Повертає ліміт ефективного управління:
-     * враховує ЛИШЕ економіку інтегрованих корінних провінцій (щоб захоплення чужих земель
-     * не збільшувало ліміт миттєво), технології, розвиток та зайнятість населення.
+     * Фіксує стартовий ліміт ЛИШЕ при створенні нової гри (TURNID <= 2),
+     * або підвантажує збережений стартовий ліміт сценарію без перезапису на пізніх ходах.
+     */
+    public static void ensureBaseline() {
+        try {
+            if (CFG.core == null) return;
+            String key = getScenarioBaselineKey();
+            if (GameCalendar.TURNID <= 2) {
+                if (!key.equals(loadedBaselineKey) || startingBaselineCap.isEmpty()) {
+                    startingBaselineCap.clear();
+                    int civsSize = CFG.core.getCivsSize();
+                    for (int c = 1; c < civsSize; c++) {
+                        if (CFG.core.getCiv(c) != null && CFG.core.getCiv(c).getNumOfProvs() > 0) {
+                            int startProvs = CFG.core.getCiv(c).getNumOfProvs();
+                            startingBaselineCap.put(c, startProvs);
+                        }
+                    }
+                    loadedBaselineKey = key;
+                    saveBaselineFile(key);
+                }
+            } else if (!key.equals(loadedBaselineKey)) {
+                loadedBaselineKey = key;
+                loadBaselineFile(key);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void saveBaselineFile(String fileName) {
+        try {
+            File f = new File(fileName);
+            FileWriter w = new FileWriter(f);
+            for (Map.Entry<Integer, Integer> e : startingBaselineCap.entrySet()) {
+                w.write(e.getKey() + "=" + e.getValue() + "\n");
+            }
+            w.close();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void loadBaselineFile(String fileName) {
+        try {
+            startingBaselineCap.clear();
+            File f = new File(fileName);
+            if (!f.exists()) return;
+            BufferedReader r = new BufferedReader(new FileReader(f));
+            String line;
+            while ((line = r.readLine()) != null) {
+                int eq = line.indexOf('=');
+                if (eq > 0) {
+                    int c = Integer.parseInt(line.substring(0, eq).trim());
+                    int v = Integer.parseInt(line.substring(eq + 1).trim());
+                    startingBaselineCap.put(c, v);
+                }
+            }
+            r.close();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Повертає жорсткий ліміт ефективного управління:
+     * вдвічі суворіша економічна формула + стартова межа нової гри для збереження початкових імперій.
      */
     public static int getGovernanceCapacity(int civID) {
         try {
             if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
-                return 10;
+                return 5;
             }
+            ensureBaseline();
+
             int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
             long coreEco = 0L;
             long totalEco = Math.max(0L, CFG.core.getCiv(civID).countEco_WithoutOccupied());
@@ -99,24 +176,26 @@ public class EmpireStabilityManager {
                     coreEco += Math.max(0, CFG.core.getProv(pID).getEco());
                 }
             }
-            // Запасний варіант для щойно повсталих держав без асимільованих ядер
             long effectiveEco = (coreEco > 0L) ? coreEco : (totalEco / 2L);
 
             long pop = Math.max(1L, CFG.core.getCiv(civID).countPop());
             float tech = Math.max(0.0f, CFG.core.getCiv(civID).getTechLevel());
             float dev = Math.max(0.0f, CFG.core.getCiv(civID).fAverageDevelopment);
 
-            double rawEcoCap = Math.sqrt((double)Math.max(1L, effectiveEco)) * 0.22;
+            double rawEcoCap = Math.sqrt((double)Math.max(1L, effectiveEco)) * 0.11;
             float adminEff = 0.70f + tech * 0.50f + dev * 0.40f;
 
-            // Обернений масштаб населення: якщо економіка сильно відстає від населення (безробіття/бідність), ліміт падає;
-            // якщо економіка висока на душу населення — ліміт зростає (до +25%).
             double ecoPerPop = (double)totalEco / (double)pop;
             float prosperityMult = Math.max(0.75f, Math.min(1.25f, 0.85f + (float)ecoPerPop * 1.5f));
 
-            return Math.max(3, (int)Math.round(rawEcoCap * adminEff * prosperityMult));
+            int dynamicCap = Math.max(3, (int)Math.round(rawEcoCap * adminEff * prosperityMult));
+            Integer baseCap = startingBaselineCap.get(civID);
+            if (baseCap != null && baseCap > 0) {
+                return Math.max(dynamicCap, baseCap);
+            }
+            return dynamicCap;
         } catch (Exception ex) {
-            return 10;
+            return 5;
         }
     }
 
@@ -233,21 +312,19 @@ public class EmpireStabilityManager {
             }
         } catch (Exception ignored) {
         }
-        return Math.max(2500, Math.min(35000, 1200 + numProvs * 150));
+        return Math.max(5000, Math.min(75000, 3000 + numProvs * 350));
     }
 
     public static int getDestabilizeDiploCost() {
-        return 100; // 10.0 очок дипломатії
+        return 50; // 5.0 очок дипломатії
     }
 
     public static int getDestabilizeCooldownLeft(int targetCivID) {
-        Integer until = destabilizeCooldownUntil.get(targetCivID);
-        if (until == null) return 0;
-        return Math.max(0, until - GameCalendar.TURNID);
+        return 0; // Без кулдауну
     }
 
     /**
-     * Дипломатично-диверсійна дія: дороге таємне підбурювання поневолених і вразливих провінцій іншої держави.
+     * Дипломатично-диверсійна дія: дорога, але потужна підривна операція без кулдауну.
      */
     public static boolean destabilizeTarget(int actorCivID, int targetCivID) {
         try {
@@ -262,7 +339,6 @@ public class EmpireStabilityManager {
                 return false;
             }
 
-            // Не можна дестабілізувати власного васала або союзника по альянсу
             if (CFG.core.getCiv(targetCivID).getPuppetOfCiv() == actorCivID) {
                 CFG.toastM.addM(isUkr ? "Не можна дестабілізувати власного васала!" : "Cannot destabilize your own vassal!", CFG.COLOR_NEGATIVE_2);
                 return false;
@@ -274,12 +350,6 @@ public class EmpireStabilityManager {
                 return false;
             }
 
-            int cd = getDestabilizeCooldownLeft(targetCivID);
-            if (cd > 0) {
-                CFG.toastM.addM(isUkr ? ("Зачекайте ще " + cd + " х. перед новою дестабілізацією!") : ("Wait " + cd + " more turns before destabilizing again!"), CFG.COLOR_GOLD);
-                return false;
-            }
-
             int goldCost = getDestabilizeGoldCost(targetCivID);
             int diploCost = getDestabilizeDiploCost();
 
@@ -288,11 +358,10 @@ public class EmpireStabilityManager {
                 return false;
             }
             if (CFG.core.getCiv(actorCivID).getDiploPoints() < diploCost) {
-                CFG.toastM.addM(isUkr ? "Недостатньо очок дипломатії (потрібно 10.0)!" : "Not enough diplomacy points (need 10.0)!", CFG.COLOR_NEGATIVE_2);
+                CFG.toastM.addM(isUkr ? "Недостатньо очок дипломатії (потрібно 5.0)!" : "Not enough diplomacy points (need 5.0)!", CFG.COLOR_NEGATIVE_2);
                 return false;
             }
 
-            // Списуємо ресурси та різко погіршуємо стосунки
             CFG.core.getCiv(actorCivID).setGold(CFG.core.getCiv(actorCivID).getGold() - goldCost);
             CFG.core.getCiv(actorCivID).setDiploPoints(Math.max(0, CFG.core.getCiv(actorCivID).getDiploPoints() - diploCost));
             float curRel = CFG.core.getCiv(targetCivID).getRelationD(actorCivID);
@@ -325,32 +394,31 @@ public class EmpireStabilityManager {
                 }
             });
 
-            int maxAffected = Math.max(3, Math.min(12, numProvs / 6));
+            int maxAffected = Math.max(6, Math.min(35, numProvs / 3));
             int affected = Math.min(maxAffected, candidates.size());
-            boolean vulnerableEmpire = targetStats.isOverextended || targetStats.poorLiving || targetStats.subjugatedPct >= 25;
-            float riskBoostBase = targetStats.isOverextended ? 0.14f : (vulnerableEmpire ? 0.09f : 0.04f);
-            float happiDropBase = targetStats.isOverextended ? 0.08f : (vulnerableEmpire ? 0.05f : 0.03f);
+            boolean vulnerableEmpire = targetStats.isOverextended || targetStats.poorLiving || targetStats.subjugatedPct >= 20;
+            float riskBoostBase = targetStats.isOverextended ? 0.42f : (vulnerableEmpire ? 0.32f : 0.22f);
+            float happiDropBase = targetStats.isOverextended ? 0.24f : (vulnerableEmpire ? 0.18f : 0.12f);
 
             for (int i = 0; i < affected; i++) {
                 int pID = candidates.get(i);
                 float curHappi = CFG.core.getProv(pID).getHappi();
                 float curRev = CFG.core.getProv(pID).getRevRisk();
                 boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(targetCivID));
-                float mult = hasCore ? 0.75f : 1.25f;
+                float mult = hasCore ? 0.85f : 1.25f;
 
                 CFG.core.getProv(pID).setHappi(Math.max(0.05f, curHappi - happiDropBase * mult));
                 CFG.core.getProv(pID).setRevRisk(Math.min(1.0f, curRev + riskBoostBase * mult));
             }
 
-            destabilizeCooldownUntil.put(targetCivID, GameCalendar.TURNID + 20);
             CFG.menus.updateInGameTopAll(actorCivID);
             CFG.SFXManager.playSound(SFXManager.SFX_CLICK3);
 
             String targetName = CFG.core.getCiv(targetCivID).getCivName();
             String msg = isUkr
-                    ? ("Підривна операція в " + targetName + ": заворушення у " + affected + " пров." + (vulnerableEmpire ? "" : " (слабкий ефект — держава стабільна)"))
-                    : ("Covert operation in " + targetName + ": unrest in " + affected + " prov." + (vulnerableEmpire ? "" : " (weak effect — empire is stable)"));
-            CFG.toastM.addM(msg, vulnerableEmpire ? CFG.COLOR_POSITIVE : CFG.COLOR_GOLD);
+                    ? ("Потужна дестабілізація " + targetName + ": охоплено " + affected + " пров.!")
+                    : ("Major destabilization in " + targetName + ": unrest sparked in " + affected + " prov.!");
+            CFG.toastM.addM(msg, CFG.COLOR_POSITIVE);
             CFG.toastM.setTimeInView(4500);
             return true;
         } catch (Exception ex) {

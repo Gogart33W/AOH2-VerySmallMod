@@ -2183,12 +2183,12 @@ extends Menu {
 
                     nData.add(new ME_Hover_2Type_Text((isUkr ? "Вартість: " : "Cost: ") + CFG.getNumberWthSpaces("" + gCost), CFG.core.getCiv(actor).getGold() >= gCost ? CFG.COLOR_POSITIVE : CFG.COLOR_NEGATIVE_2));
                     nData.add(new ME_Hover_2Type_Image(Images.topGold, CFG.PADD, 0));
-                    nData.add(new ME_Hover_2Type_Text("  10.0", CFG.core.getCiv(actor).getDiploPoints() >= EmpireStabilityManager.getDestabilizeDiploCost() ? CFG.COLOR_POSITIVE : CFG.COLOR_NEGATIVE_2));
+                    nData.add(new ME_Hover_2Type_Text("  5.0", CFG.core.getCiv(actor).getDiploPoints() >= EmpireStabilityManager.getDestabilizeDiploCost() ? CFG.COLOR_POSITIVE : CFG.COLOR_NEGATIVE_2));
                     nData.add(new ME_Hover_2Type_Image(Images.topDiplomacyPoints, CFG.PADD, 0));
                     nElements.add(new MEHover_2E(nData));
                     nData.clear();
 
-                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Стосунки: " : "Relations: ") + "-40  |  " + (isUkr ? "Кулдаун: 20 х." : "Cooldown: 20 turns"), CFG.COLOR_NEGATIVE_2));
+                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Стосунки: " : "Relations: ") + "-40", CFG.COLOR_NEGATIVE_2));
                     nElements.add(new MEHover_2E(nData));
                     nData.clear();
 

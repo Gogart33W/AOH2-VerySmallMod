@@ -66,6 +66,25 @@ public class VassalManager {
                 }
                 int lordID = CFG.core.getCiv(i).getPuppetOfCiv();
                 if (lordID > 0 && lordID != i && lordID < CFG.core.getCivsSize() && CFG.core.getCiv(lordID).getNumOfProvs() > 0) {
+                    // Якщо сам сюзерен є чиїмось васалом — піднімаємося до найвищого незалежного сюзерена
+                    int topLord = lordID;
+                    int steps = 0;
+                    while (steps < 20) {
+                        int parent = CFG.core.getCiv(topLord).getPuppetOfCiv();
+                        if (parent <= 0 || parent >= CFG.core.getCivsSize() || parent == topLord || parent == i) {
+                            break;
+                        }
+                        if (CFG.core.getCiv(parent).getNumOfProvs() <= 0) {
+                            break;
+                        }
+                        topLord = parent;
+                        steps++;
+                    }
+                    if (topLord != lordID) {
+                        CFG.core.getCiv(i).setPuppetOfCivId(topLord);
+                        lordID = topLord;
+                    }
+
                     Integer lastLord = knownLords.get(i);
                     if (lastLord == null || lastLord.intValue() != lordID) {
                         // Зафіксовано новий васалітет
