@@ -2,6 +2,7 @@ package age.of.civilizations2.jakowski.lukasz.Menus.Empire;
 
 import age.of.civilizations2.jakowski.lukasz.CFG;
 import age.of.civilizations2.jakowski.lukasz.GameCalendar;
+import age.of.civilizations2.jakowski.lukasz.GameManager;
 import age.of.civilizations2.jakowski.lukasz.GameValues.GameValues;
 import age.of.civilizations2.jakowski.lukasz.SFXManager;
 import com.badlogic.gdx.Gdx;
@@ -34,6 +35,7 @@ public class EmpireStabilityManager {
         public int overPct;
         public int subjugatedPct;
         public int avgHappiPct;
+        public int prosperityPct;
         public int highUnrestProvs;
         public int maxRevRiskPct;
         public boolean isOverextended;
@@ -73,22 +75,44 @@ public class EmpireStabilityManager {
     }
 
     /**
-     * Повертає ліміт ефективного управління: залежить від економіки, технологій та розвитку держави.
+     * Повертає ліміт ефективного управління без фіксованої бази:
+     * залежить від економіки, ефективності технологій/розвитку та співвідношення економіки до населення.
      */
     public static int getGovernanceCapacity(int civID) {
+        try {
+            if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
+                return 10;
+            }
+            long eco = Math.max(0L, CFG.core.getCiv(civID).countEco_WithoutOccupied());
+            long pop = Math.max(1L, CFG.core.getCiv(civID).countPop());
+            float tech = Math.max(0.0f, CFG.core.getCiv(civID).getTechLevel());
+            float dev = Math.max(0.0f, CFG.core.getCiv(civID).fAverageDevelopment);
+
+            double rawEcoCap = Math.sqrt((double)eco) * 0.28;
+            float adminEff = 0.70f + tech * 0.45f + dev * 0.35f;
+
+            // Обернений масштаб населення: якщо економіка сильно відстає від населення (безробіття/бідність), ліміт падає;
+            // якщо економіка висока на душу населення — ліміт зростає (до +25%).
+            double ecoPerPop = (double)eco / (double)pop;
+            float prosperityMult = Math.max(0.75f, Math.min(1.25f, 0.85f + (float)ecoPerPop * 1.5f));
+
+            return Math.max(3, (int)Math.round(rawEcoCap * adminEff * prosperityMult));
+        } catch (Exception ex) {
+            return 10;
+        }
+    }
+
+    public static int getProsperityPct(int civID) {
         try {
             if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
                 return 100;
             }
             long eco = Math.max(0L, CFG.core.getCiv(civID).countEco_WithoutOccupied());
-            float tech = Math.max(0.0f, CFG.core.getCiv(civID).getTechLevel());
-            float dev = Math.max(0.0f, CFG.core.getCiv(civID).fAverageDevelopment);
-
-            int ecoBonus = (int)Math.round(Math.sqrt((double)eco) * 0.55);
-            int techBonus = Math.round(tech * 110.0f);
-            int devBonus = Math.round(dev * 60.0f);
-            return 60 + ecoBonus + techBonus + devBonus;
-        } catch (Exception ex) {
+            long pop = Math.max(1L, CFG.core.getCiv(civID).countPop());
+            double ecoPerPop = (double)eco / (double)pop;
+            float prosperityMult = Math.max(0.75f, Math.min(1.25f, 0.85f + (float)ecoPerPop * 1.5f));
+            return Math.round(prosperityMult * 100.0f);
+        } catch (Exception ignored) {
             return 100;
         }
     }
@@ -112,10 +136,10 @@ public class EmpireStabilityManager {
         boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
         float stab = CFG.core.getProv(pID).getProviStability();
         if (hasCore && stab >= 0.85f && !hasForeignCore(civID, pID)) {
-            return 0.45f; // Інтегровані рідні землі
+            return 0.25f; // Інтегровані рідні землі
         }
         if (hasCore) {
-            return 0.85f; // Ядро, але є меншини або нестабільність
+            return 0.75f; // Ядро, але є меншини або нестабільність
         }
         return 1.20f; // Неінтегрована завойована провінція
     }
@@ -126,6 +150,7 @@ public class EmpireStabilityManager {
     public static EmpireStats getStats(int civID) {
         EmpireStats stats = new EmpireStats();
         stats.capacity = getGovernanceCapacity(civID);
+        stats.prosperityPct = getProsperityPct(civID);
         stats.avgHappiPct = 100;
         try {
             if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
@@ -459,6 +484,12 @@ public class EmpireStabilityManager {
             int garrison = CFG.core.getProv(pID).getArmyCivID1(civID);
             float garrisonSuppression = Math.min(0.80f, (float)garrison / Math.max(100.0f, (float)pop * 0.015f));
 
+            // Якщо в провінції високе щастя і є гарнізон (або немає перенапруження) — напруга спадає
+            if (happi >= 0.78f && (!isOverextended || garrisonSuppression >= 0.35f) && revRisk > 0.0f) {
+                CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, revRisk - 0.012f));
+                continue;
+            }
+
             // 1. Падіння щастя при перенапруженні та опорі поневолених народів
             if (isOverextended && (stab < 0.85f || !hasCore || fCore || diffReligion)) {
                 float happiDrain = (0.002f + Math.min(0.8f, overRatio) * 0.003f) * localUnrestFactor;
@@ -476,6 +507,11 @@ public class EmpireStabilityManager {
             if (riskGain > 0.0005f) {
                 CFG.core.getProv(pID).setRevRisk(Math.min(1.0f, revRisk + riskGain));
             }
+        }
+
+        // Розумна самостабілізація ШІ: інвестує в економіку для розширення ліміту та асимілює нестабільні провінції
+        if (!isPlayer && (isOverextended || poorLiving || subjugatedRatio >= 0.30f) && (GameCalendar.TURNID % 4 == 0)) {
+            stabilizeAI(civID, numProvs);
         }
 
         // Раз на 10 ходів попереджаємо гравця про перенапруження на головному потоці UI
@@ -503,6 +539,71 @@ public class EmpireStabilityManager {
                 } catch (Exception ignored) {
                 }
             }
+        }
+    }
+
+    /**
+     * Допомагає ШІ приводити країну до ладу: інвестує в економіку для підняття ліміту,
+     * асимілює бунтівні провінції та заспокоює населення, якщо є вільне золото.
+     */
+    private static void stabilizeAI(int civID, int numProvs) {
+        try {
+            if (CFG.core.getCiv(civID).isAtWarC()) {
+                return; // Під час війни ШІ витрачає золото на армію
+            }
+            long gold = CFG.core.getCiv(civID).getGold();
+            if (gold < 1200L) {
+                return;
+            }
+
+            // 1. Знаходимо найкращу корінну провінцію для інвестиції в економіку та найбільш бунтівну для асиміляції
+            int bestEcoProv = -1;
+            int bestEcoPop = 0;
+            int worstUnrestProv = -1;
+            float worstScore = 0.0f;
+
+            for (int i = 0; i < numProvs; i++) {
+                int pID = CFG.core.getCiv(civID).getProvID(i);
+                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+                if (CFG.core.getProv(pID).isOccupied()) continue;
+
+                int pop = CFG.core.getProv(pID).getPop().getPops();
+                float stab = CFG.core.getProv(pID).getProviStability();
+                float rev = CFG.core.getProv(pID).getRevRisk();
+                boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
+
+                if (hasCore && pop > bestEcoPop && !CFG.core.getCiv(civID).isInvestOrganized(pID)) {
+                    bestEcoPop = pop;
+                    bestEcoProv = pID;
+                }
+                if (stab < 0.85f && !CFG.core.getCiv(civID).isAssimilateOrganized(pID)) {
+                    float score = (1.0f - stab) + rev * 1.5f;
+                    if (score > worstScore) {
+                        worstScore = score;
+                        worstUnrestProv = pID;
+                    }
+                }
+            }
+
+            // 2. Асиміляція найнестабільнішої провінції, якщо є очки дипломатії
+            if (worstUnrestProv >= 0 && CFG.core.getCiv(civID).getDiploPoints() >= 10) {
+                int assiCost = GameManager.assimilateCost(worstUnrestProv, 20);
+                if (gold - assiCost >= 600L) {
+                    GameManager.addAssi(civID, worstUnrestProv, 20);
+                    gold = CFG.core.getCiv(civID).getGold();
+                }
+            }
+
+            // 3. Інвестиція в економіку для розширення ліміту управління та зниження безробіття
+            if (bestEcoProv >= 0 && gold >= 1500L) {
+                int maxGold = GameManager.invest_MaxEconomy_Gold(bestEcoProv, civID);
+                int toInvest = (int)Math.min((long)maxGold, gold / 3L);
+                if (toInvest >= 150) {
+                    GameManager.invest(bestEcoProv, civID, toInvest);
+                }
+            }
+        } catch (Exception ignored) {
         }
     }
 }

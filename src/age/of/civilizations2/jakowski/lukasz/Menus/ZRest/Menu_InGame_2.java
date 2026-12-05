@@ -649,7 +649,11 @@ extends Menu {
                         nElements.add(new MEHover_2E(nData));
                         nData.clear();
 
-                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Провінцій: " : "Provinces: ") + stats.numProvs + (isUkr ? " (рідні ядра 0.45x, завойов. 1.2x)" : " (cores 0.45x, non-cores 1.2x)"), Color.WHITE));
+                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Провінцій: " : "Provinces: ") + stats.numProvs + (isUkr ? " (рідні ядра 0.25x, завойов. 1.2x)" : " (cores 0.25x, non-cores 1.2x)"), Color.WHITE));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Економіка / Населення: " : "Economy / Pop Efficiency: ") + stats.prosperityPct + "%", stats.prosperityPct < 90 ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE));
                         nElements.add(new MEHover_2E(nData));
                         nData.clear();
 

@@ -236,6 +236,10 @@ extends Menu {
                     nElements.add(new MEHover_2E(nData));
                     nData.clear();
 
+                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Економіка / Населення: " : "Economy / Pop Efficiency: ") + s.prosperityPct + "%", s.prosperityPct < 90 ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
                     nData.add(new ME_Hover_2Type_Text((isUkr ? "Поневолене населення: " : "Subjugated Population: ") + s.subjugatedPct + "%", s.subjugatedPct >= 35 ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE));
                     nElements.add(new MEHover_2E(nData));
                     nData.clear();
