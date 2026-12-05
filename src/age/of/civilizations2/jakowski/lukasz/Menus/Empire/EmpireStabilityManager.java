@@ -18,7 +18,15 @@ import com.badlogic.gdx.Gdx;
  * 3. Васали не навантажують ліміт управління сюзерена, що робить васалізацію вигідною альтернативою.
  */
 public class EmpireStabilityManager {
-    private static boolean valuesApplied = false;
+    public static class EmpireStats {
+        public int numProvs;
+        public int capacity;
+        public int overPct;
+        public int subjugatedPct;
+        public int avgHappiPct;
+        public boolean isOverextended;
+        public boolean poorLiving;
+    }
 
     static {
         applyBalanceValues();
@@ -44,7 +52,6 @@ public class EmpireStabilityManager {
                 GameValues.gvRebels.START_UPRAISE_IGNITE_REV_RISK_VALUE = 0.55f;
                 GameValues.gvRebels.START_UPRAISE_IGNITE_RANDOM_CHANCE_100 = 55;
             }
-            valuesApplied = true;
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
         }
@@ -67,13 +74,61 @@ public class EmpireStabilityManager {
     }
 
     /**
+     * Повертає зведену статистику стабільності імперії для відображення в інтерфейсі.
+     */
+    public static EmpireStats getStats(int civID) {
+        EmpireStats stats = new EmpireStats();
+        stats.capacity = getGovernanceCapacity(civID);
+        stats.avgHappiPct = 100;
+        try {
+            if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
+                return stats;
+            }
+            int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
+            stats.numProvs = numProvs;
+            if (numProvs > stats.capacity) {
+                stats.isOverextended = true;
+                stats.overPct = Math.round(((float)(numProvs - stats.capacity) / (float)stats.capacity) * 100.0f);
+            }
+
+            long totalPop = 0L;
+            long unassimilatedPop = 0L;
+            double sumHappi = 0.0;
+            int validProvs = 0;
+
+            for (int i = 0; i < numProvs; i++) {
+                int pID = CFG.core.getCiv(civID).getProvID(i);
+                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+
+                int pop = Math.max(1, CFG.core.getProv(pID).getPop().getPops());
+                float stab = CFG.core.getProv(pID).getProviStability();
+                totalPop += pop;
+                unassimilatedPop += (long)(pop * Math.max(0.0f, 1.0f - stab));
+                sumHappi += CFG.core.getProv(pID).getHappi();
+                validProvs++;
+            }
+
+            if (totalPop > 0L) {
+                float subRatio = Math.min(1.0f, (float)unassimilatedPop / (float)totalPop);
+                stats.subjugatedPct = Math.round(subRatio * 100.0f);
+            }
+            if (validProvs > 0) {
+                float avgHappi = (float)(sumHappi / (double)validProvs);
+                stats.avgHappiPct = Math.round(avgHappi * 100.0f);
+                stats.poorLiving = avgHappi < 0.62f;
+            }
+        } catch (Exception ignored) {
+        }
+        return stats;
+    }
+
+    /**
      * Викликається щоходу з GameCalendar.updateDateNextTurn().
      */
     public static void updateTurn() {
         try {
-            if (!valuesApplied) {
-                applyBalanceValues();
-            }
+            applyBalanceValues();
             if (CFG.core == null) {
                 return;
             }

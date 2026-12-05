@@ -5,6 +5,7 @@ package age.of.civilizations2.jakowski.lukasz.Menus.ZRest;
 
 import age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.Menu_AutoDevelop;
+import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager;
 
 import age.of.civilizations2.jakowski.lukasz.Button.Button_Rank;
 import age.of.civilizations2.jakowski.lukasz.Button.Button_Speed;
@@ -67,6 +68,9 @@ extends Menu {
     public static LocalDate timeT;
     public static Color btnCLR;
     public static Color btnCLR_R;
+    private int empireStatsCacheTurn = -1;
+    private int empireStatsCacheCiv = -1;
+    private int empireStatsCacheProvs = -1;
 
     public static final void updateOverBudget() {
         iTopBalance = CFG.gameUpdate.getBalanceCivId(CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId());
@@ -605,6 +609,105 @@ extends Menu {
                 return super.getColor(isActive);
             }
         });
+        menuElements.add(new Text(null, -1, 0, 0, CFG.BUTTON_W, IMGManager.getIMG(Images.topBar).getHeight(), CFG.FONT_BOLD_SMALL){
+
+            @Override
+            public int getPosXE() {
+                return Menu_InGame_2.this.getMenuElem(14).getPosXE() + Menu_InGame_2.this.getMenuElem(14).getWidthE() + CFG.PADD * 3;
+            }
+
+            @Override
+            public int getWidthE() {
+                return this.getTextWidthU() + CFG.PADD * 6;
+            }
+
+            @Override
+            public int getSFXElem() {
+                return SFXManager.SFX_CLICK2;
+            }
+
+            @Override
+            public void buildElemHover() {
+                if (CFG.getIsDesktop()) {
+                    try {
+                        int pCiv = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null) ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
+                        EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(pCiv);
+                        boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
+                        ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                        ArrayList<ME_Hover_2Type> nData = new ArrayList<ME_Hover_2Type>();
+
+                        nData.add(new ME_Hover_2Type_Text_Big(isUkr ? "Стабільність імперії та управління" : "Empire Stability & Governance", CFG.COLOR_HOVER_TITLE));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        nData.add(new ME_Hover_2Type_Space());
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Ліміт управління: " : "Governance Capacity: ") + stats.numProvs + " / " + stats.capacity + (stats.isOverextended ? (" (+" + stats.overPct + "%)") : ""), stats.overPct >= 40 ? CFG.COLOR_NEGATIVE_2 : (stats.isOverextended ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE)));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Поневолене населення: " : "Subjugated Population: ") + stats.subjugatedPct + "%", stats.subjugatedPct >= 35 ? CFG.COLOR_GOLD : Color.WHITE));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Середнє щастя: " : "Average Happiness: ") + stats.avgHappiPct + "%", stats.poorLiving ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_POSITIVE));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        nData.add(new ME_Hover_2Type_Space());
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        if (stats.isOverextended || stats.poorLiving) {
+                            nData.add(new ME_Hover_2Type_Text(isUkr ? "Увага: околиці й іновірці втрачають щастя та готують повстання!" : "Warning: unassimilated & foreign provinces lose happiness and gain revolt risk!", CFG.COLOR_NEGATIVE_2));
+                        } else {
+                            nData.add(new ME_Hover_2Type_Text(isUkr ? "Статус: Імперія стабільна, асиміляція йде без штрафів перенапруження." : "Status: Empire is stable, no overextension penalties.", CFG.COLOR_POSITIVE));
+                        }
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        nData.add(new ME_Hover_2Type_Text(isUkr ? "Порада: Васали не навантажують ліміт управління!" : "Tip: Vassals do not count toward governance capacity!", CFG.COLOR_GOLD));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        this.menuElemHover = new ME_Hover_v2(nElements);
+                    } catch (Exception ignored) {
+                        this.menuElemHover = null;
+                    }
+                } else {
+                    this.menuElemHover = null;
+                }
+            }
+
+            @Override
+            public void drawMEH2(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
+                if (this.menuElemHover != null) {
+                    this.menuElemHover.drawAlwaysBelowMEH(oSB, Touch.getMousePosX(), IMGManager.getIMG(Images.topBar).getHeight());
+                }
+            }
+
+            @Override
+            public Color getColor(boolean isActive) {
+                try {
+                    int pCiv = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null) ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
+                    if (pCiv > 0 && CFG.core.getCiv(pCiv) != null) {
+                        int numProvs = CFG.core.getCiv(pCiv).getNumOfProvs();
+                        int cap = EmpireStabilityManager.getGovernanceCapacity(pCiv);
+                        if (numProvs > cap) {
+                            int overPct = Math.round(((float)(numProvs - cap) / (float)cap) * 100.0f);
+                            if (overPct >= 40) {
+                                return isActive ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_NEGATIVE_2;
+                            }
+                            return isActive ? CFG.COLOR_GOLD : CFG.COLOR_GOLD;
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+                return super.getColor(isActive);
+            }
+        });
         this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, menuElements);
         this.setMenuElem(2, new TextTop(Images.topMovementPoints, "2.0", "1", CFG.topBox.iFlagX * 2 + IMGManager.getIMG(Images.topFlagFrame).getWidth() + CFG.PADD, TextTop.getButtonPadding()){
 
@@ -1114,6 +1217,39 @@ extends Menu {
             boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
             this.getMenuElem(14).setTextE(isUkr ? "Авто-розвиток" : "Auto-Develop");
         }
+        this.updateEmpireIndicatorText(true);
+    }
+
+    private void updateEmpireIndicatorText(boolean force) {
+        if (this.getMenuElemsSize() <= 15) {
+            return;
+        }
+        try {
+            int pCiv = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null)
+                    ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId()
+                    : -1;
+            int numProvs = (pCiv > 0 && CFG.core != null && CFG.core.getCiv(pCiv) != null)
+                    ? CFG.core.getCiv(pCiv).getNumOfProvs()
+                    : 0;
+            if (!force && this.empireStatsCacheTurn == GameCalendar.TURNID
+                    && this.empireStatsCacheCiv == pCiv
+                    && this.empireStatsCacheProvs == numProvs) {
+                return;
+            }
+            this.empireStatsCacheTurn = GameCalendar.TURNID;
+            this.empireStatsCacheCiv = pCiv;
+            this.empireStatsCacheProvs = numProvs;
+
+            int cap = EmpireStabilityManager.getGovernanceCapacity(pCiv);
+            boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
+            if (numProvs > cap) {
+                int overPct = Math.round(((float)(numProvs - cap) / (float)cap) * 100.0f);
+                this.getMenuElem(15).setTextE((isUkr ? "Перенапр.: " : "Overext.: ") + numProvs + "/" + cap + " (+" + overPct + "%)");
+            } else {
+                this.getMenuElem(15).setTextE((isUkr ? "Імперія: " : "Empire: ") + numProvs + "/" + cap);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     public static final void draw_Time(SpriteBatch oSB, int nPosX, int nPosY, int nWidth, int nHeight) {
@@ -1173,14 +1309,25 @@ extends Menu {
             Menu_InGame_ProvInfo.clickEndTurn();
         }
         int n = nElemWidthID = this.getMenuElem(10).getVisibleE() ? 10 : 3;
+        this.updateEmpireIndicatorText(false);
         if (!MENU_AOC_1) {
-            int extraW = (this.getMenuElemsSize() > 14 ? (this.getMenuElem(14).getWidthE() + CFG.PADD * 3) : 0);
+            int extraW = 0;
+            if (this.getMenuElemsSize() > 14) {
+                extraW += this.getMenuElem(14).getWidthE() + CFG.PADD * 3;
+            }
+            if (this.getMenuElemsSize() > 15) {
+                extraW += this.getMenuElem(15).getWidthE() + CFG.PADD * 3;
+            }
             IMGManager.getIMG(Images.topBar2).draw2(oSB, iTranslateX + this.getMenuElem(8).getPosXE(), iTranslateY, this.getMenuElem(8).getWidthE() + this.getMenuElem(9).getWidthE() + extraW + CFG.topBox.topBarPaddingRight, IMGManager.getIMG(Images.topBar2).getHeight(), true, false);
             if (this.getMenuElemsSize() > 14) {
                 int sepX = iTranslateX + this.getMenuElem(9).getPosXE() + this.getMenuElem(9).getWidthE() + CFG.PADD;
                 int topBarH = IMGManager.getIMG(Images.topBar).getHeight();
                 oSB.setColor(new Color(1.0f, 1.0f, 1.0f, 0.22f));
                 IMGManager.getIMG(Images.pix255).draw(oSB, sepX, iTranslateY + CFG.PADD * 2, 1, topBarH - CFG.PADD * 4);
+                if (this.getMenuElemsSize() > 15) {
+                    int sepX2 = iTranslateX + this.getMenuElem(14).getPosXE() + this.getMenuElem(14).getWidthE() + CFG.PADD;
+                    IMGManager.getIMG(Images.pix255).draw(oSB, sepX2, iTranslateY + CFG.PADD * 2, 1, topBarH - CFG.PADD * 4);
+                }
                 oSB.setColor(Color.WHITE);
             }
             IMGManager.getIMG(Images.topBar2).draw2(oSB, iTranslateX + this.getMenuElem(nElemWidthID).getPosXE() + this.getMenuElem(nElemWidthID).getWidthE(), iTranslateY, this.getMenuElem(8).getWidthE(), IMGManager.getIMG(Images.topBar2).getHeight(), true, false);
@@ -1343,6 +1490,24 @@ extends Menu {
                 Menu_AutoDevelop.open();
                 if (CFG.gameAction.getActiveTurnStateID() != GameAction.TurnStates.INPUT_ORDERS) break;
                 this.getMenuElem(iID).buildElemHover();
+                break;
+            }
+            case 15: {
+                this.updateEmpireIndicatorText(true);
+                if (CFG.gameAction.getActiveTurnStateID() == GameAction.TurnStates.INPUT_ORDERS) {
+                    this.getMenuElem(iID).buildElemHover();
+                }
+                try {
+                    int pCiv = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null) ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
+                    EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(pCiv);
+                    boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
+                    String msg = isUkr
+                            ? ("Імперія: " + stats.numProvs + " / " + stats.capacity + " пров. | Поневол.: " + stats.subjugatedPct + "% | Щастя: " + stats.avgHappiPct + "%")
+                            : ("Empire: " + stats.numProvs + " / " + stats.capacity + " prov. | Subjugated: " + stats.subjugatedPct + "% | Happiness: " + stats.avgHappiPct + "%");
+                    CFG.toastM.addM(msg, stats.overPct >= 40 ? CFG.COLOR_NEGATIVE_2 : (stats.isOverextended ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE));
+                    CFG.toastM.setTimeInView(3500);
+                } catch (Exception ignored) {
+                }
                 break;
             }
         }
