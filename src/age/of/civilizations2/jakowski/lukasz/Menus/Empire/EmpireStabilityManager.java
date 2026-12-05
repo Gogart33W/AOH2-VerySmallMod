@@ -29,6 +29,7 @@ public class EmpireStabilityManager {
 
     public static class EmpireStats {
         public int numProvs;
+        public int govLoad;
         public int capacity;
         public int overPct;
         public int subjugatedPct;
@@ -44,7 +45,7 @@ public class EmpireStabilityManager {
     }
 
     /**
-     * Застосовує збалансовані пороги асиміляції та повстань.
+     * Застосовує збалансовані пороги асиміляції та реалістичних національно-визвольних повстань.
      */
     public static void applyBalanceValues() {
         try {
@@ -57,11 +58,14 @@ public class EmpireStabilityManager {
                 GameValues.gvAssimilate.ASSIMILATION_FINAL_MULTIPLIER = 0.55f;
             }
             if (GameValues.gvRebels != null) {
-                // Повстання спалахують активніше, якщо в провінції низьке щастя або стабільність
-                GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_HAPPINESS_BELOW = 0.62f;
-                GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_STABILITY_BELOW = 0.72f;
-                GameValues.gvRebels.START_UPRAISE_IGNITE_REV_RISK_VALUE = 0.55f;
-                GameValues.gvRebels.START_UPRAISE_IGNITE_RANDOM_CHANCE_100 = 55;
+                // Повстають насамперед поневолені народи (за ядрами та історичними тегами), а не громадянська війна
+                GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_HAPPINESS_BELOW = 0.55f;
+                GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_STABILITY_BELOW = 0.65f;
+                GameValues.gvRebels.START_UPRAISE_IGNITE_REV_RISK_VALUE = 0.65f;
+                GameValues.gvRebels.START_UPRAISE_IGNITE_RANDOM_CHANCE_100 = 40;
+                GameValues.gvRebels.UPRISING_FROM_CORES_CHANCE_100 = 95;
+                GameValues.gvRebels.UPRISING_FROM_SUGGESTED_CIVS_CHANCE_100 = 90;
+                GameValues.gvRebels.CIVIL_WAR_PROVINCES_REV_RISK = 0.90f;
             }
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
@@ -69,19 +73,51 @@ public class EmpireStabilityManager {
     }
 
     /**
-     * Повертає ліміт ефективного управління (кількість провінцій без штрафу перенапруження).
-     * Базово ~65 + бонус від технологій (до ~175-200 у пізній грі).
+     * Повертає ліміт ефективного управління: залежить від економіки, технологій та розвитку держави.
      */
     public static int getGovernanceCapacity(int civID) {
         try {
-            if (CFG.core == null || CFG.core.getCiv(civID) == null) {
-                return 80;
+            if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
+                return 100;
             }
+            long eco = Math.max(0L, CFG.core.getCiv(civID).countEco_WithoutOccupied());
             float tech = Math.max(0.0f, CFG.core.getCiv(civID).getTechLevel());
-            return 65 + Math.round(tech * 75.0f);
+            float dev = Math.max(0.0f, CFG.core.getCiv(civID).fAverageDevelopment);
+
+            int ecoBonus = (int)Math.round(Math.sqrt((double)eco) * 0.55);
+            int techBonus = Math.round(tech * 110.0f);
+            int devBonus = Math.round(dev * 60.0f);
+            return 60 + ecoBonus + techBonus + devBonus;
         } catch (Exception ex) {
-            return 80;
+            return 100;
         }
+    }
+
+    private static boolean hasForeignCore(int civID, int pID) {
+        try {
+            if (CFG.core.getProv(pID).getCores() == null) return false;
+            int coresSize = CFG.core.getProv(pID).getCores().getCivsSize();
+            for (int c = 0; c < coresSize; c++) {
+                int coreCiv = CFG.core.getProv(pID).getCores().getCivID(c);
+                if (coreCiv > 0 && coreCiv != civID) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private static float getProvinceGovernanceCost(int civID, int pID) {
+        boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
+        float stab = CFG.core.getProv(pID).getProviStability();
+        if (hasCore && stab >= 0.85f && !hasForeignCore(civID, pID)) {
+            return 0.45f; // Інтегровані рідні землі
+        }
+        if (hasCore) {
+            return 0.85f; // Ядро, але є меншини або нестабільність
+        }
+        return 1.20f; // Неінтегрована завойована провінція
     }
 
     /**
@@ -97,14 +133,11 @@ public class EmpireStabilityManager {
             }
             int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
             stats.numProvs = numProvs;
-            if (numProvs > stats.capacity) {
-                stats.isOverextended = true;
-                stats.overPct = Math.round(((float)(numProvs - stats.capacity) / (float)stats.capacity) * 100.0f);
-            }
 
             long totalPop = 0L;
             long unassimilatedPop = 0L;
             double sumHappi = 0.0;
+            double totalGovLoad = 0.0;
             int validProvs = 0;
 
             for (int i = 0; i < numProvs; i++) {
@@ -112,6 +145,7 @@ public class EmpireStabilityManager {
                 if (pID < 0 || CFG.core.getProv(pID) == null) continue;
                 if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
 
+                totalGovLoad += getProvinceGovernanceCost(civID, pID);
                 int pop = Math.max(1, CFG.core.getProv(pID).getPop().getPops());
                 float stab = CFG.core.getProv(pID).getProviStability();
                 float revRisk = CFG.core.getProv(pID).getRevRisk();
@@ -126,6 +160,12 @@ public class EmpireStabilityManager {
                 unassimilatedPop += (long)(pop * Math.max(0.0f, 1.0f - stab));
                 sumHappi += CFG.core.getProv(pID).getHappi();
                 validProvs++;
+            }
+
+            stats.govLoad = (int)Math.round(totalGovLoad);
+            if (stats.govLoad > stats.capacity) {
+                stats.isOverextended = true;
+                stats.overPct = Math.round(((float)(stats.govLoad - stats.capacity) / (float)stats.capacity) * 100.0f);
             }
 
             if (totalPop > 0L) {
@@ -309,10 +349,7 @@ public class EmpireStabilityManager {
 
     private static void processCivilization(final int civID, final int numProvs, boolean isPlayer) {
         int capacity = getGovernanceCapacity(civID);
-        float overRatio = (numProvs > capacity)
-                ? ((float)(numProvs - capacity) / (float)capacity)
-                : 0.0f;
-
+        double totalGovLoad = 0.0;
         long totalPop = 0L;
         long unassimilatedPop = 0L;
         double sumHappi = 0.0;
@@ -323,6 +360,7 @@ public class EmpireStabilityManager {
             if (pID < 0 || CFG.core.getProv(pID) == null) continue;
             if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
 
+            totalGovLoad += getProvinceGovernanceCost(civID, pID);
             int pop = Math.max(1, CFG.core.getProv(pID).getPop().getPops());
             float stab = CFG.core.getProv(pID).getProviStability();
             totalPop += pop;
@@ -334,6 +372,11 @@ public class EmpireStabilityManager {
         if (validProvs == 0 || totalPop <= 0L) {
             return;
         }
+
+        int govLoad = (int)Math.round(totalGovLoad);
+        float overRatio = (govLoad > capacity)
+                ? ((float)(govLoad - capacity) / (float)capacity)
+                : 0.0f;
 
         float subjugatedRatio = Math.min(1.0f, (float)unassimilatedPop / (float)totalPop);
         float avgHappi = (float)(sumHappi / (double)validProvs);
@@ -383,24 +426,28 @@ public class EmpireStabilityManager {
             } catch (Exception ignored) {
             }
 
-            // Провінції з іншою релігією, низькою стабільністю або без національного ядра бунтують сильніше
+            // Провінції з чужими ядрами, іншою релігією, низькою стабільністю або без національного ядра бунтують;
+            // Інтегровані рідні землі без чужих ядер не повстають проти власної держави
+            boolean fCore = hasForeignCore(civID, pID);
+            if (hasCore && !fCore && stab >= 0.85f && !diffReligion && happi >= 0.45f) {
+                continue;
+            }
+
             float localUnrestFactor = 0.0f;
             if (stab < 0.85f) {
-                localUnrestFactor += (0.85f - stab) * 1.2f;
+                localUnrestFactor += (0.85f - stab) * 1.15f;
             }
             if (!hasCore) {
                 localUnrestFactor += 0.35f;
             }
-            if (diffReligion) {
+            if (fCore) {
                 localUnrestFactor += 0.30f;
             }
-            if (happi < 0.65f) {
-                localUnrestFactor += (0.65f - happi) * 1.4f;
+            if (diffReligion) {
+                localUnrestFactor += 0.25f;
             }
-
-            // Якщо імперія перенапружена (overRatio > 0.4) — навіть старі околиці відчувають тиск
-            if (overRatio > 0.40f && localUnrestFactor < 0.15f && happi < 0.72f) {
-                localUnrestFactor = (overRatio - 0.40f) * 0.25f;
+            if (happi < 0.58f) {
+                localUnrestFactor += (0.58f - happi) * 1.2f;
             }
 
             if (localUnrestFactor <= 0.05f) {
@@ -410,21 +457,21 @@ public class EmpireStabilityManager {
             // Гарнізон армії частково стримує ризик повстання
             int pop = Math.max(1, CFG.core.getProv(pID).getPop().getPops());
             int garrison = CFG.core.getProv(pID).getArmyCivID1(civID);
-            float garrisonSuppression = Math.min(0.75f, (float)garrison / Math.max(100.0f, (float)pop * 0.015f));
+            float garrisonSuppression = Math.min(0.80f, (float)garrison / Math.max(100.0f, (float)pop * 0.015f));
 
-            // 1. Падіння щастя при перенапруженні та опорі народів
-            if (isOverextended && (stab < 0.85f || !hasCore || diffReligion)) {
-                float happiDrain = (0.0025f + overRatio * 0.0035f) * localUnrestFactor;
-                happiDrain = Math.min(0.02f, happiDrain);
+            // 1. Падіння щастя при перенапруженні та опорі поневолених народів
+            if (isOverextended && (stab < 0.85f || !hasCore || fCore || diffReligion)) {
+                float happiDrain = (0.002f + Math.min(0.8f, overRatio) * 0.003f) * localUnrestFactor;
+                happiDrain = Math.min(0.015f, happiDrain);
                 CFG.core.getProv(pID).setHappi(Math.max(0.05f, happi - happiDrain));
             }
 
-            // 2. Зростання ризику повстання (revRisk)
-            float riskGain = (0.004f + empirePressure * 0.012f) * localUnrestFactor * (1.0f - garrisonSuppression);
-            if (poorLiving || happi < 0.58f) {
-                riskGain *= 1.5f;
+            // 2. Поступове зростання ризику повстання (revRisk)
+            float riskGain = (0.003f + Math.min(1.0f, empirePressure) * 0.009f) * localUnrestFactor * (1.0f - garrisonSuppression);
+            if (poorLiving || happi < 0.52f) {
+                riskGain *= 1.4f;
             }
-            riskGain = Math.min(0.045f, riskGain);
+            riskGain = Math.min(0.025f, riskGain);
 
             if (riskGain > 0.0005f) {
                 CFG.core.getProv(pID).setRevRisk(Math.min(1.0f, revRisk + riskGain));
@@ -436,16 +483,17 @@ public class EmpireStabilityManager {
             final int overPct = Math.round(overRatio * 100.0f);
             final int subPct = Math.round(subjugatedRatio * 100.0f);
             final int capFinal = capacity;
+            final int loadFinal = govLoad;
             if (Gdx.app != null) {
                 try {
                     Gdx.app.postRunnable(new Runnable() {
                         @Override
                         public void run() {
                             try {
-                                boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
+                                boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
                                 String msg = isUkr
-                                        ? ("Перенапруження імперії: " + numProvs + " / " + capFinal + " пров. (+" + overPct + "% | поневол.: " + subPct + "%)")
-                                        : ("Imperial Overextension: " + numProvs + " / " + capFinal + " prov. (+" + overPct + "% | subjugated: " + subPct + "%)");
+                                        ? ("Перенапруження імперії: " + loadFinal + " / " + capFinal + " (+" + overPct + "% | поневол.: " + subPct + "%)")
+                                        : ("Imperial Overextension: " + loadFinal + " / " + capFinal + " (+" + overPct + "% | subjugated: " + subPct + "%)");
                                 CFG.toastM.addM(msg, (overPct >= 50) ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_GOLD);
                                 CFG.toastM.setTimeInView(3500);
                             } catch (Exception ignored) {

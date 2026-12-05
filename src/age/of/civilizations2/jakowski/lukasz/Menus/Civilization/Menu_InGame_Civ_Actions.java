@@ -189,7 +189,7 @@ extends Menu {
             final int targetCivID = CFG.getActiveCivInfoId();
             final EmpireStabilityManager.EmpireStats tStats = EmpireStabilityManager.getStats(targetCivID);
             final boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
-            String leftLbl = (isUkr ? "Імперія: " : "Empire: ") + tStats.numProvs + "/" + tStats.capacity;
+            String leftLbl = (isUkr ? "Імперія: " : "Empire: ") + tStats.govLoad + "/" + tStats.capacity;
             String rightLbl;
             if (tStats.overPct >= 40 || tStats.maxRevRiskPct >= 50 || tStats.highUnrestProvs >= Math.max(3, tStats.numProvs / 4)) {
                 rightLbl = isUkr ? "КРИЗА" : "CRISIS";
@@ -212,8 +212,8 @@ extends Menu {
                 public void actionElem(int iID) {
                     EmpireStabilityManager.EmpireStats s = EmpireStabilityManager.getStats(targetCivID);
                     String msg = isUkr
-                            ? ("Ліміт: " + s.numProvs + "/" + s.capacity + " | Поневол.: " + s.subjugatedPct + "% | Бунтівних пров.: " + s.highUnrestProvs)
-                            : ("Capacity: " + s.numProvs + "/" + s.capacity + " | Subjugated: " + s.subjugatedPct + "% | Unrest prov.: " + s.highUnrestProvs);
+                            ? ("Управління: " + s.govLoad + "/" + s.capacity + " (" + s.numProvs + " пров.) | Поневол.: " + s.subjugatedPct + "% | Бунтівних: " + s.highUnrestProvs)
+                            : ("Governance: " + s.govLoad + "/" + s.capacity + " (" + s.numProvs + " prov.) | Subjugated: " + s.subjugatedPct + "% | Unrest: " + s.highUnrestProvs);
                     CFG.toastM.addM(msg, (s.overPct >= 40 || s.maxRevRiskPct >= 50) ? CFG.COLOR_NEGATIVE_2 : (s.isOverextended ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE));
                     CFG.toastM.setTimeInView(3500);
                 }
@@ -232,7 +232,7 @@ extends Menu {
                     nElements.add(new MEHover_2E(nData));
                     nData.clear();
 
-                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Ліміт управління: " : "Governance Capacity: ") + s.numProvs + " / " + s.capacity + (s.isOverextended ? (" (+" + s.overPct + "%)") : ""), s.overPct >= 40 ? CFG.COLOR_NEGATIVE_2 : (s.isOverextended ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE)));
+                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Управління: " : "Governance Load: ") + s.govLoad + " / " + s.capacity + (s.isOverextended ? (" (+" + s.overPct + "%)") : "") + "  [" + s.numProvs + (isUkr ? " пров.]" : " prov.]"), s.overPct >= 40 ? CFG.COLOR_NEGATIVE_2 : (s.isOverextended ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE)));
                     nElements.add(new MEHover_2E(nData));
                     nData.clear();
 

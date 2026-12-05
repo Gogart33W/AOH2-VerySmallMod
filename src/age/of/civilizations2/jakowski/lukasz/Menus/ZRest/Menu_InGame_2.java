@@ -645,7 +645,11 @@ extends Menu {
                         nElements.add(new MEHover_2E(nData));
                         nData.clear();
 
-                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Ліміт управління: " : "Governance Capacity: ") + stats.numProvs + " / " + stats.capacity + (stats.isOverextended ? (" (+" + stats.overPct + "%)") : ""), stats.overPct >= 40 ? CFG.COLOR_NEGATIVE_2 : (stats.isOverextended ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE)));
+                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Управління: " : "Governance Load: ") + stats.govLoad + " / " + stats.capacity + (stats.isOverextended ? (" (+" + stats.overPct + "%)") : ""), stats.overPct >= 40 ? CFG.COLOR_NEGATIVE_2 : (stats.isOverextended ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE)));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Провінцій: " : "Provinces: ") + stats.numProvs + (isUkr ? " (рідні ядра 0.45x, завойов. 1.2x)" : " (cores 0.45x, non-cores 1.2x)"), Color.WHITE));
                         nElements.add(new MEHover_2E(nData));
                         nData.clear();
 
@@ -669,7 +673,7 @@ extends Menu {
                         nElements.add(new MEHover_2E(nData));
                         nData.clear();
 
-                        nData.add(new ME_Hover_2Type_Text(isUkr ? "Порада: Васали не навантажують ліміт управління!" : "Tip: Vassals do not count toward governance capacity!", CFG.COLOR_GOLD));
+                        nData.add(new ME_Hover_2Type_Text(isUkr ? "Порада: Економіка, наука й розвиток підвищують ліміт; васали не навантажують його!" : "Tip: Economy, tech & dev raise capacity; vassals cost 0!", CFG.COLOR_GOLD));
                         nElements.add(new MEHover_2E(nData));
                         nData.clear();
 
@@ -703,14 +707,12 @@ extends Menu {
                 try {
                     int pCiv = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null) ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
                     if (pCiv > 0 && CFG.core.getCiv(pCiv) != null) {
-                        int numProvs = CFG.core.getCiv(pCiv).getNumOfProvs();
-                        int cap = EmpireStabilityManager.getGovernanceCapacity(pCiv);
-                        if (numProvs > cap) {
-                            int overPct = Math.round(((float)(numProvs - cap) / (float)cap) * 100.0f);
-                            if (overPct >= 40) {
-                                return isActive ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_NEGATIVE_2;
+                        EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(pCiv);
+                        if (stats.isOverextended) {
+                            if (stats.overPct >= 40) {
+                                return CFG.COLOR_NEGATIVE_2;
                             }
-                            return isActive ? CFG.COLOR_GOLD : CFG.COLOR_GOLD;
+                            return CFG.COLOR_GOLD;
                         }
                     }
                 } catch (Exception ignored) {
@@ -1252,13 +1254,12 @@ extends Menu {
             this.empireStatsCacheCiv = pCiv;
             this.empireStatsCacheProvs = numProvs;
 
-            int cap = EmpireStabilityManager.getGovernanceCapacity(pCiv);
-            boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
-            if (numProvs > cap) {
-                int overPct = Math.round(((float)(numProvs - cap) / (float)cap) * 100.0f);
-                this.getMenuElem(15).setTextE((isUkr ? "Перенапр.: " : "Overext.: ") + numProvs + "/" + cap + " (+" + overPct + "%)");
+            EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(pCiv);
+            boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+            if (stats.isOverextended) {
+                this.getMenuElem(15).setTextE((isUkr ? "Перенапр.: " : "Overext.: ") + stats.govLoad + "/" + stats.capacity + " (+" + stats.overPct + "%)");
             } else {
-                this.getMenuElem(15).setTextE((isUkr ? "Імперія: " : "Empire: ") + numProvs + "/" + cap);
+                this.getMenuElem(15).setTextE((isUkr ? "Імперія: " : "Empire: ") + stats.govLoad + "/" + stats.capacity);
             }
         } catch (Exception ignored) {
         }
@@ -1514,8 +1515,8 @@ extends Menu {
                     EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(pCiv);
                     boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
                     String msg = isUkr
-                            ? ("Імперія: " + stats.numProvs + " / " + stats.capacity + " пров. | Поневол.: " + stats.subjugatedPct + "% | Щастя: " + stats.avgHappiPct + "%")
-                            : ("Empire: " + stats.numProvs + " / " + stats.capacity + " prov. | Subjugated: " + stats.subjugatedPct + "% | Happiness: " + stats.avgHappiPct + "%");
+                            ? ("Імперія: " + stats.govLoad + " / " + stats.capacity + " (" + stats.numProvs + " пров.) | Поневол.: " + stats.subjugatedPct + "% | Щастя: " + stats.avgHappiPct + "%")
+                            : ("Empire: " + stats.govLoad + " / " + stats.capacity + " (" + stats.numProvs + " prov.) | Subjugated: " + stats.subjugatedPct + "% | Happiness: " + stats.avgHappiPct + "%");
                     CFG.toastM.addM(msg, stats.overPct >= 40 ? CFG.COLOR_NEGATIVE_2 : (stats.isOverextended ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE));
                     CFG.toastM.setTimeInView(3500);
                 } catch (Exception ignored) {
