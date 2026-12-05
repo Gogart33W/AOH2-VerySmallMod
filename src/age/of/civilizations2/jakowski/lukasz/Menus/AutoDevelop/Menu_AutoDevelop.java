@@ -53,6 +53,7 @@ public class Menu_AutoDevelop extends Menu {
     private int idEco120 = -1;
     private int idEco150 = -1;
     private int idToggleAutoBuild = -1;
+    private int idToggleVassals = -1;
     private int idToggleNotifications = -1;
     private int idDemobilizeArmies = -1;
 
@@ -904,9 +905,17 @@ public class Menu_AutoDevelop extends Menu {
         this.columnsHeight = columnsEndY - this.columnsStartY;
 
         // ==========================================
-        // НИЖНЯ ПАНЕЛЬ: ДІЇ (ЗАПУСК ТА ЗАКРИТТЯ)
+        // НИЖНЯ ПАНЕЛЬ: ВАСАЛИ, ЗАПУСК ТА ЗАКРИТТЯ
         // ==========================================
-        curY = columnsEndY + gapL;
+        curY = columnsEndY + gapM;
+
+        String vassalText = isUkr
+                ? (AutoDevelopManager.autoDevelopVassals ? "[ВКЛ] Розвивати також васалів (економ., наука, ярмарки + стосунки)" : "[ВИКЛ] Розвивати також провінції васалів")
+                : (AutoDevelopManager.autoDevelopVassals ? "[ON] Also Develop Vassals (Eco, Dev, Festivals + Relations)" : "[OFF] Also Develop Vassal Provinces");
+        DevButton vassalBtn = new DevButton(fitText(vassalText, menuW - padText), -1, startX, curY, menuW, smallBtnH, true, AutoDevelopManager.autoDevelopVassals, DevButton.ButtonType.TOGGLE);
+        menuElements.add(vassalBtn);
+        this.idToggleVassals = menuElements.size() - 1;
+        curY += smallBtnH + gapM;
 
         String runText = isUkr ? "ЗАПУСТИТИ ЗАРАЗ (НА ПОТОЧНОМУ ХОДІ)" : "RUN AUTOMATION NOW (THIS TURN)";
         DevButton runBtn = new DevButton(fitText(runText, menuW - padText), -1, startX, curY, menuW, actionBtnH, true, false, DevButton.ButtonType.ACTION);
@@ -1032,6 +1041,14 @@ public class Menu_AutoDevelop extends Menu {
         // Авто-будівництво
         if (iID == this.idToggleAutoBuild) {
             AutoDevelopManager.autoBuildInfrastructure = !AutoDevelopManager.autoBuildInfrastructure;
+            AutoDevelopManager.saveConfig();
+            this.rebuild();
+            return;
+        }
+
+        // Розвиток васалів
+        if (iID == this.idToggleVassals) {
+            AutoDevelopManager.autoDevelopVassals = !AutoDevelopManager.autoDevelopVassals;
             AutoDevelopManager.saveConfig();
             this.rebuild();
             return;

@@ -5,6 +5,7 @@ import age.of.civilizations2.jakowski.lukasz.CFG;
 import age.of.civilizations2.jakowski.lukasz.GameCalendar;
 import age.of.civilizations2.jakowski.lukasz.GameValues.GameValues;
 import age.of.civilizations2.jakowski.lukasz.HistoryLog.HistoryLog_Annexation;
+import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager;
 import age.of.civilizations2.jakowski.lukasz.SFXManager;
 import com.badlogic.gdx.Gdx;
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ public class VassalManager {
     private static final Map<Integer, Integer> vassalStartYear = new ConcurrentHashMap<Integer, Integer>();
     private static final Map<Integer, Integer> vassalStartTurn = new ConcurrentHashMap<Integer, Integer>();
     private static final Map<Integer, Integer> knownLords = new ConcurrentHashMap<Integer, Integer>();
+    private static final Map<Integer, Integer> voluntaryOfferCooldownUntil = new ConcurrentHashMap<Integer, Integer>();
 
     static {
         applyDiplomacyValues();
@@ -85,9 +87,106 @@ public class VassalManager {
                     vassalStartTurn.remove(i);
                 }
             }
+
+            if (GameCalendar.TURNID >= 12 && GameCalendar.TURNID % 8 == 3) {
+                checkVoluntaryVassalOffers();
+            }
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
         }
+    }
+
+    /**
+     * Перевіряє, чи хоче якась слабша сусідня держава добровільно стати васалом гравця
+     * завдяки сильному економічному зростанню, процвітанню та добрим стосункам.
+     */
+    private static void checkVoluntaryVassalOffers() {
+        try {
+            if (CFG.SPECTATOR_MODE || CFG.core == null || CFG.core.getPlayer(CFG.PLAYER_TURN_ID) == null) {
+                return;
+            }
+            int playerCivID = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+            if (playerCivID <= 0 || playerCivID >= CFG.core.getCivsSize()) {
+                return;
+            }
+            if (CFG.core.getCiv(playerCivID).isAtWarC()) {
+                return;
+            }
+
+            int playerProvs = CFG.core.getCiv(playerCivID).getNumOfProvs();
+            long playerEco = CFG.core.getCiv(playerCivID).countEco_WithoutOccupied();
+            if (playerProvs < 4 || playerEco < 3000L) {
+                return;
+            }
+
+            int prosperity = EmpireStabilityManager.getProsperityPct(playerCivID);
+            if (prosperity < 92) {
+                return; // Слабка економіка не приваблює сусідів
+            }
+
+            for (int cID = 1; cID < CFG.core.getCivsSize(); cID++) {
+                if (cID == playerCivID || CFG.core.getCiv(cID) == null) continue;
+                int cProvs = CFG.core.getCiv(cID).getNumOfProvs();
+                if (cProvs <= 0) continue;
+                if (CFG.core.getCiv(cID).getPuppetOfCiv() != cID) continue; // Вже чийсь васал
+                if (CFG.core.getCiv(cID).isAtWarC() || CFG.core.getCivsAtWar(playerCivID, cID)) continue;
+
+                Integer cdUntil = voluntaryOfferCooldownUntil.get(cID);
+                if (cdUntil != null && GameCalendar.TURNID < cdUntil) continue;
+
+                // Повинен бути значно меншим і слабшим економічно
+                if (cProvs > Math.max(8, playerProvs / 4)) continue;
+                long cEco = Math.max(1L, CFG.core.getCiv(cID).countEco_WithoutOccupied());
+                if (playerEco < cEco * 4L) continue;
+
+                // Хороші стосунки (>= 50)
+                float rel = CFG.core.getCiv(cID).getRelationD(playerCivID);
+                if (rel < 50.0f) continue;
+
+                // Повинен межувати з гравцем по суші
+                if (!bordersCiv(cID, playerCivID)) continue;
+
+                // Шанс запиту (10% - 25%)
+                int chance = 10;
+                if (rel >= 70.0f) chance += 5;
+                if (prosperity >= 108) chance += 5;
+                if (playerEco >= cEco * 10L) chance += 5;
+
+                if (CFG.oR.nextInt(100) < chance) {
+                    voluntaryOfferCooldownUntil.put(cID, GameCalendar.TURNID + 40);
+                    final int offerCivID = cID;
+                    if (Gdx.app != null) {
+                        Gdx.app.postRunnable(new Runnable() {
+                            @Override
+                            public void run() {
+                                Menu_VassalRequest.open(offerCivID);
+                            }
+                        });
+                    }
+                    break; // Не більше 1 пропозиції за раз
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static boolean bordersCiv(int civA, int civB) {
+        try {
+            int provsA = CFG.core.getCiv(civA).getNumOfProvs();
+            for (int i = 0; i < provsA; i++) {
+                int pID = CFG.core.getCiv(civA).getProvID(i);
+                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                int nSize = CFG.core.getProv(pID).getNeighProvincesSize();
+                for (int j = 0; j < nSize; j++) {
+                    int nID = CFG.core.getProv(pID).getNeighProvinces(j);
+                    if (nID >= 0 && CFG.core.getProv(nID) != null && CFG.core.getProv(nID).getCivId() == civB) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     /**

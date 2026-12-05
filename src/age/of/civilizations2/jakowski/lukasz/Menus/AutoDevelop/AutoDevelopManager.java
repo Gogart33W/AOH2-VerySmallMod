@@ -39,6 +39,7 @@ public class AutoDevelopManager {
     public static boolean autoFestival = true;
     public static boolean autoInvestEconomy = true;
     public static boolean autoInvestDevelopment = true;
+    public static boolean autoDevelopVassals = false;
     public static boolean showNotifications = true;
 
     // Авто-будівництво
@@ -120,6 +121,8 @@ public class AutoDevelopManager {
                         autoBuildForts = Boolean.parseBoolean(line.substring(11));
                     } else if (line.startsWith("smartRoi=")) {
                         smartRoi = Boolean.parseBoolean(line.substring(9));
+                    } else if (line.startsWith("developVassals=")) {
+                        autoDevelopVassals = Boolean.parseBoolean(line.substring(15));
                     } else if (line.startsWith("priorities=")) {
                         String[] parts = line.substring(11).split(",");
                         if (parts.length == 4) {
@@ -149,6 +152,7 @@ public class AutoDevelopManager {
             writer.write("buildLibraries=" + autoBuildLibraries + "\n");
             writer.write("buildForts=" + autoBuildForts + "\n");
             writer.write("smartRoi=" + smartRoi + "\n");
+            writer.write("developVassals=" + autoDevelopVassals + "\n");
             writer.write("targetEcoPerc=" + targetEcoPercentage + "\n");
             writer.write("targetHappiness=" + targetHappiness + "\n");
             writer.write("targetStability=" + targetStability + "\n");
@@ -523,7 +527,12 @@ public class AutoDevelopManager {
                 countBuildings = autoBuildBuildings(civID);
             }
 
-            int totalActions = countAssimilate + countFestival + countEconomy + countDev + countBuildings + countCores;
+            int countVassals = 0;
+            if (autoDevelopVassals) {
+                countVassals = developVassalsForLord(civID);
+            }
+
+            int totalActions = countAssimilate + countFestival + countEconomy + countDev + countBuildings + countCores + countVassals;
 
             // Оновлюємо інтерфейс верхньої панелі та інформації про провінцію
             try {
@@ -554,7 +563,8 @@ public class AutoDevelopManager {
                         if (countFestival > 0) { if (!first) sb.append(", "); sb.append(countFestival).append(" ярм."); first = false; }
                         if (countEconomy > 0) { if (!first) sb.append(", "); sb.append(countEconomy).append(" екон."); first = false; }
                         if (countDev > 0) { if (!first) sb.append(", "); sb.append(countDev).append(" розв."); first = false; }
-                        if (countBuildings > 0) { if (!first) sb.append(", "); sb.append(countBuildings).append(" споруд"); }
+                        if (countBuildings > 0) { if (!first) sb.append(", "); sb.append(countBuildings).append(" споруд"); first = false; }
+                        if (countVassals > 0) { if (!first) sb.append(", "); sb.append(countVassals).append(" васал."); }
                         sb.append(") | ");
                         if (spentMove > 0) sb.append("-").append(CFG.getPrecision2(spentMove, 10)).append(" ходів ");
                         if (spentDiplo > 0) sb.append("-").append(CFG.getPrecision2(spentDiplo, 10)).append(" дипл. ");
@@ -568,7 +578,8 @@ public class AutoDevelopManager {
                         if (countFestival > 0) { if (!first) sb.append(", "); sb.append(countFestival).append(" fest."); first = false; }
                         if (countEconomy > 0) { if (!first) sb.append(", "); sb.append(countEconomy).append(" eco."); first = false; }
                         if (countDev > 0) { if (!first) sb.append(", "); sb.append(countDev).append(" dev."); first = false; }
-                        if (countBuildings > 0) { if (!first) sb.append(", "); sb.append(countBuildings).append(" bld."); }
+                        if (countBuildings > 0) { if (!first) sb.append(", "); sb.append(countBuildings).append(" bld."); first = false; }
+                        if (countVassals > 0) { if (!first) sb.append(", "); sb.append(countVassals).append(" vassal"); }
                         sb.append(") | ");
                         if (spentMove > 0) sb.append("-").append(CFG.getPrecision2(spentMove, 10)).append(" mov. ");
                         if (spentDiplo > 0) sb.append("-").append(CFG.getPrecision2(spentDiplo, 10)).append(" diplo ");
@@ -591,6 +602,125 @@ public class AutoDevelopManager {
             CFG.exceptionStack(ex);
             return 0;
         }
+    }
+
+    /**
+     * Прокачує провінції васалів за рахунок ресурсів сюзерена (згідно з обраними модулями)
+     * та суттєво покращує стосунки й знижує бажання свободи васалів.
+     */
+    private static int developVassalsForLord(int lordCivID) {
+        int totalVassalActions = 0;
+        try {
+            if (CFG.core == null || lordCivID <= 0 || lordCivID >= CFG.core.getCivsSize()) {
+                return 0;
+            }
+            int civsSize = CFG.core.getCivsSize();
+            for (int vID = 1; vID < civsSize; vID++) {
+                if (vID == lordCivID || CFG.core.getCiv(vID) == null) continue;
+                if (CFG.core.getCiv(vID).getNumOfProvs() <= 0) continue;
+                if (CFG.core.getCiv(vID).getPuppetOfCiv() != lordCivID) continue;
+
+                int vProvs = CFG.core.getCiv(vID).getNumOfProvs();
+                int vassalActions = 0;
+                float vassalTech = CFG.core.getCiv(vID).getTechLevel();
+
+                for (int i = 0; i < vProvs; i++) {
+                    int pID = CFG.core.getCiv(vID).getProvID(i);
+                    if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                    if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+                    if (CFG.core.getProv(pID).isOccupied()) continue;
+
+                    long lordGold = CFG.core.getCiv(lordCivID).getGold();
+                    int lordMove = CFG.core.getCiv(lordCivID).getMovemPoints();
+                    if (lordGold <= minGoldReserve || lordMove <= minMovePointsReserve) {
+                        break;
+                    }
+
+                    // 1. Економіка у васала (зовнішні інвестиції сюзерена)
+                    if (autoInvestEconomy && !CFG.core.getCiv(vID).isInvestOrganized(pID)) {
+                        int pop = CFG.core.getProv(pID).getPop().getPops();
+                        int targetEco = (int)Math.max(1L, ((long)pop * targetEcoPercentage) / 100L);
+                        int curEco = CFG.core.getProv(pID).getEco() + CFG.core.getCiv(vID).isInvestOrganized_EconomyLeft(pID);
+                        if (curEco < targetEco) {
+                            int maxGold = GameManager.invest_MaxEconomy_Gold(pID, vID);
+                            int goldToInvest = (int)Math.min((long)maxGold, lordGold - minGoldReserve);
+                            if (goldToInvest >= 50 && GameManager.investForeignEconomy(pID, lordCivID, goldToInvest)) {
+                                vassalActions++;
+                            }
+                        }
+                    }
+
+                    // 2. Розвиток (Development) у васала
+                    lordGold = CFG.core.getCiv(lordCivID).getGold();
+                    if (autoInvestDevelopment && lordGold > minGoldReserve && !CFG.core.getCiv(vID).isInvestOrganized_Devel(pID)) {
+                        float curDev = CFG.core.getProv(pID).getDeveLvl() + CFG.core.getCiv(vID).isInvestOrganized_EconomyLeft_Development(pID);
+                        if (curDev < vassalTech) {
+                            int maxDevGold = GameManager.investMaxDevGold(pID, vID);
+                            int goldToInvest = (int)Math.min((long)maxDevGold, lordGold - minGoldReserve);
+                            if (goldToInvest >= 50) {
+                                CFG.core.getCiv(lordCivID).setGold(lordGold - goldToInvest);
+                                CFG.core.getCiv(vID).setGold(CFG.core.getCiv(vID).getGold() + goldToInvest);
+                                if (GameManager.investDevelopment(pID, vID, goldToInvest)) {
+                                    vassalActions++;
+                                } else {
+                                    CFG.core.getCiv(vID).setGold(Math.max(0L, CFG.core.getCiv(vID).getGold() - goldToInvest));
+                                    CFG.core.getCiv(lordCivID).setGold(CFG.core.getCiv(lordCivID).getGold() + goldToInvest);
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Ярмарки / підвищення щастя у васала
+                    lordGold = CFG.core.getCiv(lordCivID).getGold();
+                    if (autoFestival && lordGold >= minGoldReserve + 200L) {
+                        float maxHappi = (float)targetHappiness / 100.0f;
+                        float curHappi = CFG.core.getProv(pID).getHappi();
+                        if (curHappi < maxHappi) {
+                            CFG.core.getCiv(lordCivID).setGold(lordGold - 200L);
+                            CFG.core.getProv(pID).setHappi(Math.min(1.0f, curHappi + 0.08f));
+                            float curRev = CFG.core.getProv(pID).getRevRisk();
+                            if (curRev > 0.0f) {
+                                CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, curRev - 0.02f));
+                            }
+                            vassalActions++;
+                        }
+                    }
+
+                    // 4. Асиміляція провінцій васала
+                    lordGold = CFG.core.getCiv(lordCivID).getGold();
+                    if (autoAssimilate && lordGold >= minGoldReserve + 150L && CFG.core.getCiv(vID).getDiploPoints() >= 4) {
+                        float maxStab = (float)targetStability / 100.0f;
+                        if (CFG.core.getProv(pID).getProviStability() < maxStab && !CFG.core.getCiv(vID).isAssimilateOrganized(pID)) {
+                            int assiCost = GameManager.assimilateCost(pID, 20);
+                            if (lordGold - minGoldReserve >= assiCost) {
+                                CFG.core.getCiv(lordCivID).setGold(lordGold - assiCost);
+                                if (GameManager.addAssimilateFree(vID, pID, 20)) {
+                                    vassalActions++;
+                                } else {
+                                    CFG.core.getCiv(lordCivID).setGold(CFG.core.getCiv(lordCivID).getGold() + assiCost);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Васал дуже вдячний за допомогу: сильно ростуть стосунки й падає бажання свободи
+                if (vassalActions > 0) {
+                    float curRel = CFG.core.getCiv(vID).getRelationD(lordCivID);
+                    float relGain = Math.min(20.0f, vassalActions * 4.0f);
+                    CFG.core.getCiv(vID).setRelationD(lordCivID, Math.min(100.0f, curRel + relGain));
+
+                    float curLib = CFG.core.getCiv(vID).getVassalLibertyDesire();
+                    float libDrop = Math.min(10.0f, vassalActions * 2.0f);
+                    CFG.core.getCiv(vID).setVassalLibertyDesire(Math.max(0.0f, curLib - libDrop));
+
+                    totalVassalActions += vassalActions;
+                }
+            }
+        } catch (Exception ex) {
+            CFG.exceptionStack(ex);
+        }
+        return totalVassalActions;
     }
 
     public static int autoBuildBuildings(int civID) {
