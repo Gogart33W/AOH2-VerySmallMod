@@ -23,56 +23,27 @@ import java.util.List;
  */
 public class Menu_VassalRequest extends Menu {
     private static int reqMenuID = -1;
-    private static int reqBgMenuID = -1;
     private static Menu_VassalRequest instance = null;
-    private static Menu_VassalRequest_BG bgInstance = null;
 
     private int targetCivID = -1;
     private int idAcceptBtn = -1;
     private int idDeclineBtn = -1;
+    private int idCatchAll = -1;
+
+    private int dialogX = 0;
+    private int dialogY = 0;
+    private int dialogW = 0;
+    private int dialogH = 0;
 
     public Menu_VassalRequest(int targetCivID) {
         this.rebuild(targetCivID);
-    }
-
-    public static class Menu_VassalRequest_BG extends Menu {
-        public Menu_VassalRequest_BG() {
-            List<MenuElemUI> elems = new ArrayList<MenuElemUI>();
-            elems.add(new Button_Transparent(0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, true) {
-                @Override
-                public void actionElem(int iID) {
-                    Menu_VassalRequest.close();
-                }
-            });
-            this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, elems);
-        }
-
-        @Override
-        public void actionEL(int iID) {
-        }
-
-        @Override
-        public void onBackPressed() {
-            Menu_VassalRequest.close();
-        }
-
-        @Override
-        public void draw(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean sliderMenuIsActive) {
-            oSB.setColor(new Color(0.0f, 0.0f, 0.0f, 0.65f));
-            IMGManager.getIMG(Images.pix255).draw(oSB, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT);
-            oSB.setColor(Color.WHITE);
-            super.draw(oSB, iTranslateX, iTranslateY, sliderMenuIsActive);
-        }
+        super.setVisibleM(false);
     }
 
     public static void open(int targetCivID) {
         try {
             if (CFG.core == null || targetCivID <= 0 || targetCivID >= CFG.core.getCivsSize()) {
                 return;
-            }
-            if (bgInstance == null || reqBgMenuID < 0) {
-                bgInstance = new Menu_VassalRequest_BG();
-                reqBgMenuID = CFG.menus.addNewMenuToViewID(CFG.menus.IN_GAME_MENU, bgInstance);
             }
             if (instance == null || reqMenuID < 0) {
                 instance = new Menu_VassalRequest(targetCivID);
@@ -81,10 +52,7 @@ public class Menu_VassalRequest extends Menu {
                 instance.rebuild(targetCivID);
             }
 
-            bgInstance.setVisibleM(true);
             instance.setVisibleM(true);
-
-            CFG.menus.setOrderOfMenuID(reqBgMenuID);
             CFG.menus.setOrderOfMenuID(reqMenuID);
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
@@ -92,9 +60,6 @@ public class Menu_VassalRequest extends Menu {
     }
 
     public static void close() {
-        if (bgInstance != null) {
-            bgInstance.setVisibleM(false);
-        }
         if (instance != null) {
             instance.setVisibleM(false);
         }
@@ -106,21 +71,35 @@ public class Menu_VassalRequest extends Menu {
         List<MenuElemUI> menuElements = new ArrayList<MenuElemUI>();
 
         boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
-        int menuWidth = Math.min((int)(CFG.CIV_INFO_MENU_WIDTH * 1.9f), CFG.GAMEWIDTH - CFG.PADD * 4);
-        int elemW = menuWidth - CFG.PADD * 4;
-        int elemX = CFG.PADD * 2;
+        int gw = CFG.GAMEWIDTH;
+        int gh = CFG.GAMEHEIGHT;
+
+        this.dialogW = Math.min((int)(CFG.CIV_INFO_MENU_WIDTH * 1.9f), gw - CFG.PADD * 4);
+        int elemW = this.dialogW - CFG.PADD * 4;
         int btnH = CFG.BUTTON_H;
         int textH = (int)(CFG.TEXT_HEIGHT_DEFAULT * 1.25f);
-        int curY = CFG.PADD;
+
+        // Спочатку розраховуємо загальну висоту діалогу
+        int titleH = btnH * 3 / 4;
+        ButtonN_Civs civsBanner = new ButtonN_Civs(targetCivID, playerCivID, 0, 0, elemW);
+        int bannerH = civsBanner.getHeightE();
+        this.dialogH = CFG.PADD + titleH + CFG.PADD * 2 + bannerH + CFG.PADD * 2
+                + (textH + CFG.PADD) * 3 + CFG.PADD + btnH + CFG.PADD * 2;
+
+        this.dialogX = gw / 2 - this.dialogW / 2;
+        this.dialogY = gh / 2 - this.dialogH / 2;
+
+        int elemX = this.dialogX + CFG.PADD * 2;
+        int curY = this.dialogY + CFG.PADD;
 
         String title = isUkr ? "ДОБРОВІЛЬНИЙ ВАСАЛІТЕТ" : "VOLUNTARY VASSALAGE REQUEST";
-        TextTitleStyle titleElem = new TextTitleStyle(title, -1, elemX, curY, elemW, btnH * 3 / 4);
+        TextTitleStyle titleElem = new TextTitleStyle(title, -1, elemX, curY, elemW, titleH);
         menuElements.add(titleElem);
-        curY += titleElem.getHeightE() + CFG.PADD * 2;
+        curY += titleH + CFG.PADD * 2;
 
-        ButtonN_Civs civsBanner = new ButtonN_Civs(targetCivID, playerCivID, elemX, curY, elemW);
+        civsBanner = new ButtonN_Civs(targetCivID, playerCivID, elemX, curY, elemW);
         menuElements.add(civsBanner);
-        curY += civsBanner.getHeightE() + CFG.PADD * 2;
+        curY += bannerH + CFG.PADD * 2;
 
         String civName = CFG.core.getCiv(targetCivID).getCivName();
         int numProvs = CFG.core.getCiv(targetCivID).getNumOfProvs();
@@ -153,13 +132,12 @@ public class Menu_VassalRequest extends Menu {
         String declineText = isUkr ? "Відхилити" : "Decline";
         menuElements.add(new Button_Classic(declineText, -1, elemX + halfBtnW + CFG.PADD * 2, curY, halfBtnW, btnH, true));
         this.idDeclineBtn = menuElements.size() - 1;
-        curY += btnH + CFG.PADD * 2;
 
-        int menuHeight = curY;
-        int menuX = CFG.GAMEWIDTH / 2 - menuWidth / 2;
-        int menuY = CFG.GAMEHEIGHT / 2 - menuHeight / 2;
+        // Поглинач кліків поза діалогом (останнім у списку, щоб не перекривати кнопки)
+        this.idCatchAll = menuElements.size();
+        menuElements.add(new Button_Transparent(0, 0, gw, gh, true));
 
-        this.initMenu(null, menuX, menuY, menuWidth, menuHeight, menuElements, true, false, true);
+        this.initMenu(null, 0, 0, gw, gh, menuElements);
     }
 
     @Override
@@ -194,6 +172,10 @@ public class Menu_VassalRequest extends Menu {
                     CFG.core.getCiv(this.targetCivID).setRelationD(playerCivID, Math.max(-100.0f, curRel - 10.0f));
                 }
                 close();
+                return;
+            }
+            if (iID == this.idCatchAll) {
+                return;
             }
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
@@ -213,7 +195,11 @@ public class Menu_VassalRequest extends Menu {
 
     @Override
     public void draw(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean sliderMenuIsActive) {
-        Core.drawMenuBG(oSB, this.getPosX() + iTranslateX, this.getPosY() + iTranslateY, this.getWidthM(), this.getHeightM());
+        oSB.setColor(new Color(0.0f, 0.0f, 0.0f, 0.65f));
+        IMGManager.getIMG(Images.pix255).draw(oSB, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT);
+        oSB.setColor(Color.WHITE);
+
+        Core.drawMenuBG(oSB, this.dialogX + iTranslateX, this.dialogY + iTranslateY, this.dialogW, this.dialogH);
         super.draw(oSB, iTranslateX, iTranslateY, sliderMenuIsActive);
     }
 }

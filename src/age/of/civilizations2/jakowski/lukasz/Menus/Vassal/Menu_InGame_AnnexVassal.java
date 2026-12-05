@@ -22,59 +22,29 @@ import java.util.List;
  */
 public class Menu_InGame_AnnexVassal extends Menu {
     private static int annexMenuID = -1;
-    private static int annexBgMenuID = -1;
     private static Menu_InGame_AnnexVassal instance = null;
-    private static Menu_InGame_AnnexVassal_BG bgInstance = null;
 
     private int vassalCivID = -1;
     private int idConfirmBtn = -1;
     private int idCancelBtn = -1;
+    private int idCatchAll = -1;
     private VassalManager.AnnexationStatus currentStatus = null;
+
+    private int dialogX = 0;
+    private int dialogY = 0;
+    private int dialogW = 0;
+    private int dialogH = 0;
 
     public Menu_InGame_AnnexVassal(int vassalCivID) {
         this.rebuild(vassalCivID);
-    }
-
-    public static class Menu_InGame_AnnexVassal_BG extends Menu {
-        public Menu_InGame_AnnexVassal_BG() {
-            List<MenuElemUI> elems = new ArrayList<MenuElemUI>();
-            elems.add(new Button_Transparent(0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, true) {
-                @Override
-                public void actionElem(int iID) {
-                    Menu_InGame_AnnexVassal.close();
-                }
-            });
-            this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, elems);
-        }
-
-        @Override
-        public void actionEL(int iID) {
-        }
-
-        @Override
-        public void onBackPressed() {
-            Menu_InGame_AnnexVassal.close();
-        }
-
-        @Override
-        public void draw(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean sliderMenuIsActive) {
-            oSB.setColor(new Color(0.0f, 0.0f, 0.0f, 0.70f));
-            IMGManager.getIMG(Images.pix255).draw(oSB, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT);
-            oSB.setColor(Color.WHITE);
-            super.draw(oSB, iTranslateX, iTranslateY, sliderMenuIsActive);
-        }
+        super.setVisibleM(false);
     }
 
     public static void open(int vassalCivID) {
         try {
-            // Перед відкриттям синхронізуємо васалів
             int playerCiv = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
             VassalManager.syncVassalsWithLord(playerCiv);
 
-            if (bgInstance == null || annexBgMenuID < 0) {
-                bgInstance = new Menu_InGame_AnnexVassal_BG();
-                annexBgMenuID = CFG.menus.addNewMenuToViewID(CFG.menus.IN_GAME_MENU, bgInstance);
-            }
             if (instance == null || annexMenuID < 0) {
                 instance = new Menu_InGame_AnnexVassal(vassalCivID);
                 annexMenuID = CFG.menus.addNewMenuToViewID(CFG.menus.IN_GAME_MENU, instance);
@@ -82,10 +52,7 @@ public class Menu_InGame_AnnexVassal extends Menu {
                 instance.rebuild(vassalCivID);
             }
 
-            bgInstance.setVisibleM(true);
             instance.setVisibleM(true);
-
-            CFG.menus.setOrderOfMenuID(annexBgMenuID);
             CFG.menus.setOrderOfMenuID(annexMenuID);
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
@@ -93,9 +60,6 @@ public class Menu_InGame_AnnexVassal extends Menu {
     }
 
     public static void close() {
-        if (bgInstance != null) {
-            bgInstance.setVisibleM(false);
-        }
         if (instance != null) {
             instance.setVisibleM(false);
         }
@@ -106,24 +70,42 @@ public class Menu_InGame_AnnexVassal extends Menu {
         int lordCivID = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
         List<MenuElemUI> menuElements = new ArrayList<MenuElemUI>();
 
-        boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
-        int menuWidth = Math.min((int)(CFG.CIV_INFO_MENU_WIDTH * 1.9f), CFG.GAMEWIDTH - CFG.PADD * 4);
-        int elemW = menuWidth - CFG.PADD * 4;
-        int elemX = CFG.PADD * 2;
+        boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+        int gw = CFG.GAMEWIDTH;
+        int gh = CFG.GAMEHEIGHT;
+
+        this.dialogW = Math.min((int)(CFG.CIV_INFO_MENU_WIDTH * 1.9f), gw - CFG.PADD * 4);
+        int elemW = this.dialogW - CFG.PADD * 4;
         int btnH = CFG.BUTTON_H;
         int textH = (int)(CFG.TEXT_HEIGHT_DEFAULT * 1.25f);
-        int curY = CFG.PADD;
+        int titleH = btnH * 3 / 4;
+
+        ButtonN_Civs civsBanner = new ButtonN_Civs(vassalCivID, lordCivID, 0, 0, elemW);
+        int bannerH = civsBanner.getHeightE();
+
+        this.dialogH = CFG.PADD
+                + titleH + CFG.PADD * 2
+                + bannerH + CFG.PADD * 2
+                + (textH + CFG.PADD) * 2 + CFG.PADD
+                + (textH + CFG.PADD) * 5 + CFG.PADD
+                + btnH + CFG.PADD * 2;
+
+        this.dialogX = gw / 2 - this.dialogW / 2;
+        this.dialogY = gh / 2 - this.dialogH / 2;
+
+        int elemX = this.dialogX + CFG.PADD * 2;
+        int curY = this.dialogY + CFG.PADD;
 
         // 1. Заголовок
         String title = isUkr ? "МИРНЕ ПРИЄДНАННЯ ВАСАЛА" : "PEACEFUL VASSAL ANNEXATION";
-        TextTitleStyle titleElem = new TextTitleStyle(title, -1, elemX, curY, elemW, btnH * 3 / 4);
+        TextTitleStyle titleElem = new TextTitleStyle(title, -1, elemX, curY, elemW, titleH);
         menuElements.add(titleElem);
-        curY += titleElem.getHeightE() + CFG.PADD * 2;
+        curY += titleH + CFG.PADD * 2;
 
         // 2. Прапори обох держав
-        ButtonN_Civs civsBanner = new ButtonN_Civs(vassalCivID, lordCivID, elemX, curY, elemW);
+        civsBanner = new ButtonN_Civs(vassalCivID, lordCivID, elemX, curY, elemW);
         menuElements.add(civsBanner);
-        curY += civsBanner.getHeightE() + CFG.PADD * 2;
+        curY += bannerH + CFG.PADD * 2;
 
         // 3. Інформація про васала
         String vassalName = CFG.core.getCiv(vassalCivID).getCivName();
@@ -134,56 +116,45 @@ public class Menu_InGame_AnnexVassal extends Menu {
         String line1 = isUkr
                 ? ("Держава: " + vassalName + "  |  Провінцій: " + numProvs)
                 : ("Civilization: " + vassalName + "  |  Provinces: " + numProvs);
-        TextStyle txt1 = new TextStyle(line1, -1, elemX, curY, elemW, textH);
-        menuElements.add(txt1);
+        menuElements.add(new TextStyle(line1, -1, elemX, curY, elemW, textH));
         curY += textH + CFG.PADD;
 
         String line2 = isUkr
                 ? ("Населення: " + CFG.getNumberWthSpaces("" + numPop) + "  |  Армія: " + CFG.getNumberWthSpaces("" + numArmy))
                 : ("Population: " + CFG.getNumberWthSpaces("" + numPop) + "  |  Army: " + CFG.getNumberWthSpaces("" + numArmy));
-        TextStyle txt2 = new TextStyle(line2, -1, elemX, curY, elemW, textH);
-        menuElements.add(txt2);
+        menuElements.add(new TextStyle(line2, -1, elemX, curY, elemW, textH));
         curY += textH + CFG.PADD * 2;
 
         // 4. Перевірка та відображення вимог анексії
         this.currentStatus = VassalManager.checkAnnexation(lordCivID, vassalCivID);
 
         String reqTitle = isUkr ? "--- ВИМОГИ ДЛЯ ПРИЄДНАННЯ ---" : "--- ANNEXATION REQUIREMENTS ---";
-        TextStyle txtReq = new TextStyle(reqTitle, -1, elemX, curY, elemW, textH);
-        menuElements.add(txtReq);
+        menuElements.add(new TextStyle(reqTitle, -1, elemX, curY, elemW, textH));
         curY += textH + CFG.PADD;
 
-        // Стосунки
         String relStr = (this.currentStatus.relationOk ? "[+] " : "[-] ") +
                 (isUkr ? "Стосунки з васалом: " : "Relations: ") +
                 CFG.getPrecision2(this.currentStatus.relation, 10) + " / +" + (int)this.currentStatus.reqRelation;
-        TextStyle txtRel = new TextStyle(relStr, -1, elemX, curY, elemW, textH);
-        menuElements.add(txtRel);
+        menuElements.add(new TextStyle(relStr, -1, elemX, curY, elemW, textH));
         curY += textH + CFG.PADD;
 
-        // Термін васалітету
         String yearsStr = (this.currentStatus.yearsOk ? "[+] " : "[-] ") +
                 (isUkr ? "Термін васалітету: " : "Vassal duration: ") +
                 this.currentStatus.yearsAsVassal + " / " + this.currentStatus.reqYears + (isUkr ? " р. (" : " yrs (") +
                 this.currentStatus.turnsAsVassal + " / " + this.currentStatus.reqTurns + (isUkr ? " х.)" : " turns)");
-        TextStyle txtYears = new TextStyle(yearsStr, -1, elemX, curY, elemW, textH);
-        menuElements.add(txtYears);
+        menuElements.add(new TextStyle(yearsStr, -1, elemX, curY, elemW, textH));
         curY += textH + CFG.PADD;
 
-        // Бажання свободи
         String libStr = (this.currentStatus.libertyDesireOk ? "[+] " : "[-] ") +
                 (isUkr ? "Бажання свободи: " : "Liberty desire: ") +
                 CFG.getPrecision2(this.currentStatus.libertyDesire, 10) + "% / <" + (int)this.currentStatus.maxLibertyDesire + "%";
-        TextStyle txtLib = new TextStyle(libStr, -1, elemX, curY, elemW, textH);
-        menuElements.add(txtLib);
+        menuElements.add(new TextStyle(libStr, -1, elemX, curY, elemW, textH));
         curY += textH + CFG.PADD;
 
-        // Стан миру
         String peaceStr = (this.currentStatus.peaceOk ? "[+] " : "[-] ") +
                 (isUkr ? "Стан миру: " : "Peace status: ") +
                 (this.currentStatus.peaceOk ? (isUkr ? "Мирний" : "Peace") : (isUkr ? "У стані війни" : "At War"));
-        TextStyle txtPeace = new TextStyle(peaceStr, -1, elemX, curY, elemW, textH);
-        menuElements.add(txtPeace);
+        menuElements.add(new TextStyle(peaceStr, -1, elemX, curY, elemW, textH));
         curY += textH + CFG.PADD * 2;
 
         // 5. Кнопки підтвердження та скасування
@@ -202,13 +173,12 @@ public class Menu_InGame_AnnexVassal extends Menu {
         Button_Classic cancelBtn = new Button_Classic(cancelText, -1, elemX + halfBtnW + CFG.PADD * 2, curY, halfBtnW, btnH, true);
         menuElements.add(cancelBtn);
         this.idCancelBtn = menuElements.size() - 1;
-        curY += btnH + CFG.PADD * 2;
 
-        int menuHeight = curY;
-        int menuX = CFG.GAMEWIDTH / 2 - menuWidth / 2;
-        int menuY = CFG.GAMEHEIGHT / 2 - menuHeight / 2;
+        // Поглинач кліків поза діалогом (останнім у списку, щоб не перекривати кнопки)
+        this.idCatchAll = menuElements.size();
+        menuElements.add(new Button_Transparent(0, 0, gw, gh, true));
 
-        this.initMenu(null, menuX, menuY, menuWidth, menuHeight, menuElements, true, false, true);
+        this.initMenu(null, 0, 0, gw, gh, menuElements);
     }
 
     @Override
@@ -218,11 +188,11 @@ public class Menu_InGame_AnnexVassal extends Menu {
                 if (this.currentStatus != null && this.currentStatus.canAnnex) {
                     int playerCiv = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
                     int targetCiv = this.vassalCivID;
-                    this.currentStatus.canAnnex = false; // Захист від повторних кліків під час обробки
+                    this.currentStatus.canAnnex = false;
                     close();
                     VassalManager.performAnnexation(playerCiv, targetCiv);
                 } else {
-                    boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
+                    boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
                     CFG.toastM.addM(isUkr ? "Не всі вимоги виконано для мирного приєднання!" : "Requirements not met!", CFG.COLOR_NEGATIVE_2);
                     close();
                 }
@@ -234,6 +204,9 @@ public class Menu_InGame_AnnexVassal extends Menu {
         }
         if (iID == this.idCancelBtn) {
             close();
+            return;
+        }
+        if (iID == this.idCatchAll) {
             return;
         }
     }
@@ -250,7 +223,11 @@ public class Menu_InGame_AnnexVassal extends Menu {
 
     @Override
     public void draw(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean sliderMenuIsActive) {
-        Core.drawMenuBG(oSB, this.getPosX() + iTranslateX, this.getPosY() + iTranslateY, this.getWidthM(), this.getHeightM());
+        oSB.setColor(new Color(0.0f, 0.0f, 0.0f, 0.65f));
+        IMGManager.getIMG(Images.pix255).draw(oSB, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT);
+        oSB.setColor(Color.WHITE);
+
+        Core.drawMenuBG(oSB, this.dialogX + iTranslateX, this.dialogY + iTranslateY, this.dialogW, this.dialogH);
         super.draw(oSB, iTranslateX, iTranslateY, sliderMenuIsActive);
     }
 }
