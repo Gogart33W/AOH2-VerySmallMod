@@ -103,6 +103,7 @@ import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_v2;
 import age.of.civilizations2.jakowski.lukasz.Menus.Build.Menu_InGame_BuildForeign;
 import age.of.civilizations2.jakowski.lukasz.Menus.Civilization.Menu_InGame_Civ;
 import age.of.civilizations2.jakowski.lukasz.Menus.Civilization.Menu_InGame_Civ_Decisions;
+import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Civilization.Menu_InGame_ProposeFormUnion;
 import age.of.civilizations2.jakowski.lukasz.Menus.Continents.Menu_InGame_LeaderC;
 import age.of.civilizations2.jakowski.lukasz.Menus.Difficulty.Menu_InGame_FlagPainter;
@@ -180,6 +181,90 @@ extends Menu {
                 public void actionElem(int iID) {
                     CFG.SPECTATOR_MODE_LOCK_CIV = !CFG.SPECTATOR_MODE_LOCK_CIV;
                     this.setTextE(CFG.lang.get("LockCivilization") + ": " + (CFG.SPECTATOR_MODE_LOCK_CIV ? CFG.lang.get("On") : CFG.lang.get("Off")));
+                }
+            });
+            nPosY += tempElemH;
+        }
+        if (!isRebels && CFG.getActiveCivInfoId() > 0 && CFG.getActiveCivInfoId() < CFG.core.getCivsSize()) {
+            final int targetCivID = CFG.getActiveCivInfoId();
+            final EmpireStabilityManager.EmpireStats tStats = EmpireStabilityManager.getStats(targetCivID);
+            final boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+            String leftLbl = (isUkr ? "Імперія: " : "Empire: ") + tStats.numProvs + "/" + tStats.capacity;
+            String rightLbl;
+            if (tStats.overPct >= 40 || tStats.maxRevRiskPct >= 50 || tStats.highUnrestProvs >= Math.max(3, tStats.numProvs / 4)) {
+                rightLbl = isUkr ? "КРИЗА" : "CRISIS";
+            } else if (tStats.isOverextended) {
+                rightLbl = "+" + tStats.overPct + "%";
+            } else if (tStats.poorLiving || tStats.subjugatedPct >= 35) {
+                rightLbl = isUkr ? "Нестаб." : "Unrest";
+            } else {
+                rightLbl = isUkr ? "Стаб." : "Stable";
+            }
+            menuElems.add(new Button_DiplomacyAction_TextRight(Images.diploStability, leftLbl, 0, 0, nPosY, menuW - 2, tempElemH, true, rightLbl, Images.provinces) {
+                @Override
+                public void drawMEH2(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
+                    if (this.menuElemHover != null) {
+                        this.menuElemHover.drawAlwaysBelowMEH(oSB, Menu_InGame_Civ_Actions.this.getPosX() + this.getWidthE() + Core.PADDING + iTranslateX, Touch.getMousePosY());
+                    }
+                }
+
+                @Override
+                public void actionElem(int iID) {
+                    EmpireStabilityManager.EmpireStats s = EmpireStabilityManager.getStats(targetCivID);
+                    String msg = isUkr
+                            ? ("Ліміт: " + s.numProvs + "/" + s.capacity + " | Поневол.: " + s.subjugatedPct + "% | Бунтівних пров.: " + s.highUnrestProvs)
+                            : ("Capacity: " + s.numProvs + "/" + s.capacity + " | Subjugated: " + s.subjugatedPct + "% | Unrest prov.: " + s.highUnrestProvs);
+                    CFG.toastM.addM(msg, (s.overPct >= 40 || s.maxRevRiskPct >= 50) ? CFG.COLOR_NEGATIVE_2 : (s.isOverextended ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE));
+                    CFG.toastM.setTimeInView(3500);
+                }
+
+                @Override
+                public void buildElemHover() {
+                    EmpireStabilityManager.EmpireStats s = EmpireStabilityManager.getStats(targetCivID);
+                    ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                    ArrayList<age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type> nData = new ArrayList<age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type>();
+                    nData.add(new ME_Hover_2Type_Text_Big(isUkr ? "Стан та ліміт імперії" : "Empire Status & Capacity", CFG.COLOR_HOVER_TITLE));
+                    nData.add(new ME_Hover_2Type_Flag_Big(targetCivID, CFG.PADD, 0));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    nData.add(new ME_Hover_2Type_Space());
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Ліміт управління: " : "Governance Capacity: ") + s.numProvs + " / " + s.capacity + (s.isOverextended ? (" (+" + s.overPct + "%)") : ""), s.overPct >= 40 ? CFG.COLOR_NEGATIVE_2 : (s.isOverextended ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE)));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Поневолене населення: " : "Subjugated Population: ") + s.subjugatedPct + "%", s.subjugatedPct >= 35 ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Середнє щастя: " : "Average Happiness: ") + s.avgHappiPct + "%", s.poorLiving ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_POSITIVE));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Бунтівних провінцій: " : "High Unrest Provinces: ") + s.highUnrestProvs + (isUkr ? (" (макс. ризик " + s.maxRevRiskPct + "%)") : (" (max risk " + s.maxRevRiskPct + "%)")), s.highUnrestProvs > 0 ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_POSITIVE));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    String collapseState;
+                    com.badlogic.gdx.graphics.Color collapseColor;
+                    if (s.maxRevRiskPct >= 50 || (s.overPct >= 40 && s.highUnrestProvs >= 3)) {
+                        collapseState = isUkr ? "КРИТИЧНИЙ (на межі краху!)" : "CRITICAL (near collapse!)";
+                        collapseColor = CFG.COLOR_NEGATIVE_2;
+                    } else if (s.isOverextended || s.poorLiving || s.highUnrestProvs > 0) {
+                        collapseState = isUkr ? "ПІДВИЩЕНИЙ (зростає опір)" : "ELEVATED (unrest rising)";
+                        collapseColor = CFG.COLOR_GOLD;
+                    } else {
+                        collapseState = isUkr ? "НИЗЬКИЙ (стабільна)" : "LOW (stable)";
+                        collapseColor = CFG.COLOR_POSITIVE;
+                    }
+                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Ризик краху: " : "Collapse Risk: ") + collapseState, collapseColor));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    this.menuElemHover = new ME_Hover_v2(nElements);
                 }
             });
             nPosY += tempElemH;
@@ -2025,6 +2110,94 @@ extends Menu {
                     nData.add(new ME_Hover_2Type_TextDesc(CFG.lang.get("SupportRebelsDesc")));
                     nElements.add(new MEHover_2E(nData));
                     nData.clear();
+                    this.menuElemHover = new ME_Hover_v2(nElements);
+                }
+            });
+            nPosY += tempElemH;
+        }
+        if (!isRebels && CFG.getActiveCivInfoId() > 0 && CFG.getActiveCivInfoId() != CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId()) {
+            final int targetCivID = CFG.getActiveCivInfoId();
+            final boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+            int cdLeft = EmpireStabilityManager.getDestabilizeCooldownLeft(targetCivID);
+            int goldCost = EmpireStabilityManager.getDestabilizeGoldCost(targetCivID);
+            String rightTxt = (cdLeft > 0) ? (cdLeft + (isUkr ? " х." : " t.")) : ("" + goldCost);
+            int rightImg = (cdLeft > 0) ? Images.diploTruce : Images.topGold;
+            String btnTitle = isUkr ? "Дестабілізувати імперію" : "Destabilize Empire";
+
+            menuElems.add(new Button_DiplomacyAction_TextRight(Images.diploRevolution, btnTitle, 0, 0, nPosY, menuW - 2, tempElemH, cdLeft == 0, rightTxt, rightImg) {
+                @Override
+                public void drawMEH2(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
+                    if (this.menuElemHover != null) {
+                        this.menuElemHover.drawAlwaysBelowMEH(oSB, Menu_InGame_Civ_Actions.this.getPosX() + this.getWidthE() + Core.PADDING + iTranslateX, Touch.getMousePosY());
+                    }
+                }
+
+                @Override
+                public void actionElem(int iID) {
+                    int actor = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+                    if (EmpireStabilityManager.destabilizeTarget(actor, targetCivID)) {
+                        this.buildElemHover();
+                    }
+                }
+
+                @Override
+                public boolean getIsClickable() {
+                    int actor = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+                    return EmpireStabilityManager.getDestabilizeCooldownLeft(targetCivID) == 0
+                            && CFG.core.getCiv(actor).getGold() >= EmpireStabilityManager.getDestabilizeGoldCost(targetCivID)
+                            && CFG.core.getCiv(actor).getDiploPoints() >= EmpireStabilityManager.getDestabilizeDiploCost();
+                }
+
+                @Override
+                public void buildElemHover() {
+                    int actor = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+                    int gCost = EmpireStabilityManager.getDestabilizeGoldCost(targetCivID);
+                    int cd = EmpireStabilityManager.getDestabilizeCooldownLeft(targetCivID);
+                    EmpireStabilityManager.EmpireStats s = EmpireStabilityManager.getStats(targetCivID);
+
+                    ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                    ArrayList<age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type> nData = new ArrayList<age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type>();
+                    nData.add(new ME_Hover_2Type_Text_Big(isUkr ? "Дестабілізувати імперію" : "Destabilize Empire", CFG.COLOR_HOVER_TITLE));
+                    nData.add(new ME_Hover_2Type_Image_Big(Images.diploRevolution, CFG.PADD, 0));
+                    nData.add(new ME_Hover_2Type_Flag_Big(targetCivID, CFG.PADD, 0));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    nData.add(new ME_Hover_2Type_Space());
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    nData.add(new ME_Hover_2Type_TextDesc(isUkr
+                            ? "Таємна підтримка сепаратистів у вразливих і неасимільованих провінціях цілі. Різко знижує щастя та піднімає ризик повстань (особливо якщо імперія перенапружена)."
+                            : "Covertly support separatists in the target's vulnerable and unassimilated provinces. Drops happiness and boosts revolt risk (stronger if overextended)."));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    nData.add(new ME_Hover_2Type_Space());
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Вартість: " : "Cost: ") + gCost, CFG.core.getCiv(actor).getGold() >= gCost ? CFG.COLOR_POSITIVE : CFG.COLOR_NEGATIVE_2));
+                    nData.add(new ME_Hover_2Type_Image(Images.topGold, CFG.PADD, 0));
+                    nData.add(new ME_Hover_2Type_Text("  2.5", CFG.core.getCiv(actor).getDiploPoints() >= EmpireStabilityManager.getDestabilizeDiploCost() ? CFG.COLOR_POSITIVE : CFG.COLOR_NEGATIVE_2));
+                    nData.add(new ME_Hover_2Type_Image(Images.topDiplomacyPoints, CFG.PADD, 0));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Стосунки: " : "Relations: ") + "-15", CFG.COLOR_NEGATIVE_2));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+
+                    if (cd > 0) {
+                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Перезарядка: " : "Cooldown: ") + cd + (isUkr ? " х." : " turns"), CFG.COLOR_GOLD));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+                    } else if (s.isOverextended) {
+                        nData.add(new ME_Hover_2Type_Text(isUkr ? "Ціль перенапружена — ефект дестабілізації посилено!" : "Target is overextended — destabilization effect boosted!", CFG.COLOR_GOLD));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+                    }
+
                     this.menuElemHover = new ME_Hover_v2(nElements);
                 }
             });

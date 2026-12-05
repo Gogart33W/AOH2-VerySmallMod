@@ -23,6 +23,7 @@ import age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.Vassal.PeaceTr
 import age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.Vassal.PeaceTreaty_ReleaseableVassals_TakeConrol;
 import age.of.civilizations2.jakowski.lukasz.GameValues.GameValues;
 import age.of.civilizations2.jakowski.lukasz.MapA.Distance;
+import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -192,6 +193,27 @@ public class PeaceTreaty_Data {
     public final void AI_UseVictoryPoints_CivID(int nCivID, int pointsLeft) {
         try {
             int i;
+            int capacity = EmpireStabilityManager.getGovernanceCapacity(nCivID);
+            int projectedProvs = 0;
+            for (int p = 0; p < this.drawProvOwners.size(); ++p) {
+                if (this.drawProvOwners.get(p).iCivID == nCivID && CFG.core.getProv(p) != null && !CFG.core.getProv(p).getSeaProv() && CFG.core.getProv(p).getWastelandLvl() < 0) {
+                    projectedProvs++;
+                }
+            }
+            if (projectedProvs == 0 && nCivID > 0 && nCivID < CFG.core.getCivsSize()) {
+                projectedProvs = CFG.core.getCiv(nCivID).getNumOfProvs();
+            }
+
+            // Якщо ШІ вже досяг або перевищив ліміт управління — спершу намагається створити васала ("на здачу")
+            if (projectedProvs >= capacity) {
+                int beforeSize = this.iProvsLeftToTakeSize;
+                this.AI_UseVictoryPoints_CivID_TakeVassal(nCivID, pointsLeft, false);
+                if (this.iProvsLeftToTakeSize != beforeSize) {
+                    return;
+                }
+            }
+            boolean hardCapReached = projectedProvs >= (int)(capacity * 1.10f);
+
             ArrayList<Float> lScores = new ArrayList<Float>();
             ArrayList<Boolean> lNeigh = new ArrayList<Boolean>();
             ArrayList<Integer> toTake = new ArrayList<Integer>();
@@ -203,11 +225,17 @@ public class PeaceTreaty_Data {
                 int pID = this.provsLeftToTake.get(i2);
                 if (pointsLeft < this.drawProvOwners.get(pID).iProvinceValue) continue;
 
+                boolean isTrueOwner = (CFG.core.getProv(pID).getTrueOwnerOfProv() == nCivID);
+                boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(nCivID));
+                if (hardCapReached && !isTrueOwner && !hasCore) {
+                    continue;
+                }
+
                 float dist = (capitalProv >= 0 && pID >= 0) ? Distance.getDistanceFromCapital(capitalProv, pID) : 1.0f;
                 maxDistance = Math.max(maxDistance, dist);
 
                 // 1. Reclaiming original cores / true owner
-                if (CFG.core.getProv(pID).getTrueOwnerOfProv() == nCivID) {
+                if (isTrueOwner) {
                     lScores.add(Float.valueOf(this.AI_UseVictoryPoints_CivID_Score(nCivID, pID, 12.0f)));
                     lNeigh.add(true);
                     toTake.add(pID);
@@ -232,7 +260,6 @@ public class PeaceTreaty_Data {
                 }
 
                 if (landBordersOwn > 0) {
-                    boolean hasCore = CFG.core.getProv(pID).getCores().getHaveACore(nCivID);
                     float baseMod = hasCore ? 8.0f : 5.0f;
                     // Compactness bonus: filling pockets (>=3 borders) or smoothing lines (2 borders)
                     float compactnessBonus = (landBordersOwn >= 3 ? 4.0f : (landBordersOwn == 2 ? 2.0f : 0.5f));
@@ -256,23 +283,25 @@ public class PeaceTreaty_Data {
                     continue;
                 }
 
-                // 4. Coastal / Sea connectivity (ONLY if sharing the same sea body!)
+                // 4. Coastal / Sea connectivity (ONLY if sharing the same sea body and well below governance cap!)
                 boolean sharesSeaWithCiv = false;
-                int seaSize = CFG.core.getProv(pID).getNeighSeaProvincesSize();
-                if (seaSize > 0) {
-                    for (int s = 0; s < seaSize; s++) {
-                        int seaID = CFG.core.getProv(pID).getNeighSeaProvinces(s);
-                        if (seaID >= 0) {
-                            int seaLandNeighs = CFG.core.getProv(seaID).getNeighProvincesSize();
-                            for (int sl = 0; sl < seaLandNeighs; sl++) {
-                                int slProvID = CFG.core.getProv(seaID).getNeighProvinces(sl);
-                                if (slProvID >= 0 && this.drawProvOwners.get(slProvID).iCivID == nCivID) {
-                                    sharesSeaWithCiv = true;
-                                    break;
+                if (projectedProvs < (int)(capacity * 0.85f)) {
+                    int seaSize = CFG.core.getProv(pID).getNeighSeaProvincesSize();
+                    if (seaSize > 0) {
+                        for (int s = 0; s < seaSize; s++) {
+                            int seaID = CFG.core.getProv(pID).getNeighSeaProvinces(s);
+                            if (seaID >= 0) {
+                                int seaLandNeighs = CFG.core.getProv(seaID).getNeighProvincesSize();
+                                for (int sl = 0; sl < seaLandNeighs; sl++) {
+                                    int slProvID = CFG.core.getProv(seaID).getNeighProvinces(sl);
+                                    if (slProvID >= 0 && this.drawProvOwners.get(slProvID).iCivID == nCivID) {
+                                        sharesSeaWithCiv = true;
+                                        break;
+                                    }
                                 }
                             }
+                            if (sharesSeaWithCiv) break;
                         }
-                        if (sharesSeaWithCiv) break;
                     }
                 }
 

@@ -3,7 +3,14 @@ package age.of.civilizations2.jakowski.lukasz.Menus.Empire;
 import age.of.civilizations2.jakowski.lukasz.CFG;
 import age.of.civilizations2.jakowski.lukasz.GameCalendar;
 import age.of.civilizations2.jakowski.lukasz.GameValues.GameValues;
+import age.of.civilizations2.jakowski.lukasz.SFXManager;
 import com.badlogic.gdx.Gdx;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * EmpireStabilityManager - механіка імперського перенапруження, опору поневолених народів
@@ -18,12 +25,16 @@ import com.badlogic.gdx.Gdx;
  * 3. Васали не навантажують ліміт управління сюзерена, що робить васалізацію вигідною альтернативою.
  */
 public class EmpireStabilityManager {
+    private static final Map<Integer, Integer> destabilizeCooldownUntil = new ConcurrentHashMap<Integer, Integer>();
+
     public static class EmpireStats {
         public int numProvs;
         public int capacity;
         public int overPct;
         public int subjugatedPct;
         public int avgHappiPct;
+        public int highUnrestProvs;
+        public int maxRevRiskPct;
         public boolean isOverextended;
         public boolean poorLiving;
     }
@@ -103,6 +114,14 @@ public class EmpireStabilityManager {
 
                 int pop = Math.max(1, CFG.core.getProv(pID).getPop().getPops());
                 float stab = CFG.core.getProv(pID).getProviStability();
+                float revRisk = CFG.core.getProv(pID).getRevRisk();
+                int revPct = Math.round(revRisk * 100.0f);
+                if (revPct > stats.maxRevRiskPct) {
+                    stats.maxRevRiskPct = revPct;
+                }
+                if (revRisk >= 0.30f) {
+                    stats.highUnrestProvs++;
+                }
                 totalPop += pop;
                 unassimilatedPop += (long)(pop * Math.max(0.0f, 1.0f - stab));
                 sumHappi += CFG.core.getProv(pID).getHappi();
@@ -121,6 +140,127 @@ public class EmpireStabilityManager {
         } catch (Exception ignored) {
         }
         return stats;
+    }
+
+    public static int getDestabilizeGoldCost(int targetCivID) {
+        int numProvs = 10;
+        try {
+            if (CFG.core != null && targetCivID > 0 && targetCivID < CFG.core.getCivsSize() && CFG.core.getCiv(targetCivID) != null) {
+                numProvs = Math.max(1, CFG.core.getCiv(targetCivID).getNumOfProvs());
+            }
+        } catch (Exception ignored) {
+        }
+        return Math.min(1800, 120 + numProvs * 8);
+    }
+
+    public static int getDestabilizeDiploCost() {
+        return 25; // 2.5 очка дипломатії
+    }
+
+    public static int getDestabilizeCooldownLeft(int targetCivID) {
+        Integer until = destabilizeCooldownUntil.get(targetCivID);
+        if (until == null) return 0;
+        return Math.max(0, until - GameCalendar.TURNID);
+    }
+
+    /**
+     * Дипломатично-диверсійна дія: підбурювання поневолених та прикордонних провінцій іншої держави.
+     */
+    public static boolean destabilizeTarget(int actorCivID, int targetCivID) {
+        try {
+            boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+            if (CFG.core == null || actorCivID <= 0 || targetCivID <= 0 || actorCivID == targetCivID) {
+                return false;
+            }
+            if (actorCivID >= CFG.core.getCivsSize() || targetCivID >= CFG.core.getCivsSize()) {
+                return false;
+            }
+            if (CFG.core.getCiv(targetCivID).getNumOfProvs() <= 0) {
+                return false;
+            }
+
+            int cd = getDestabilizeCooldownLeft(targetCivID);
+            if (cd > 0) {
+                CFG.toastM.addM(isUkr ? ("Зачекайте ще " + cd + " х. перед новою дестабілізацією!") : ("Wait " + cd + " more turns before destabilizing again!"), CFG.COLOR_GOLD);
+                return false;
+            }
+
+            int goldCost = getDestabilizeGoldCost(targetCivID);
+            int diploCost = getDestabilizeDiploCost();
+
+            if (CFG.core.getCiv(actorCivID).getGold() < goldCost) {
+                CFG.toastM.addM(isUkr ? ("Недостатньо золота! Потрібно: " + goldCost) : ("Not enough gold! Need: " + goldCost), CFG.COLOR_NEGATIVE_2);
+                return false;
+            }
+            if (CFG.core.getCiv(actorCivID).getDiploPoints() < diploCost) {
+                CFG.toastM.addM(isUkr ? "Недостатньо очок дипломатії (потрібно 2.5)!" : "Not enough diplomacy points (need 2.5)!", CFG.COLOR_NEGATIVE_2);
+                return false;
+            }
+
+            // Списуємо ресурси та погіршуємо стосунки
+            CFG.core.getCiv(actorCivID).setGold(CFG.core.getCiv(actorCivID).getGold() - goldCost);
+            CFG.core.getCiv(actorCivID).setDiploPoints(Math.max(0, CFG.core.getCiv(actorCivID).getDiploPoints() - diploCost));
+            float curRel = CFG.core.getCiv(targetCivID).getRelationD(actorCivID);
+            CFG.core.getCiv(targetCivID).setRelationD(actorCivID, Math.max(-100.0f, curRel - 15.0f));
+
+            EmpireStats targetStats = getStats(targetCivID);
+            final Map<Integer, Float> vulnScore = new ConcurrentHashMap<Integer, Float>();
+            List<Integer> candidates = new ArrayList<Integer>();
+
+            int numProvs = CFG.core.getCiv(targetCivID).getNumOfProvs();
+            for (int i = 0; i < numProvs; i++) {
+                int pID = CFG.core.getCiv(targetCivID).getProvID(i);
+                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+
+                float stab = CFG.core.getProv(pID).getProviStability();
+                float happi = CFG.core.getProv(pID).getHappi();
+                float rev = CFG.core.getProv(pID).getRevRisk();
+                boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(targetCivID));
+
+                float score = (1.0f - stab) * 2.0f + (1.0f - happi) * 1.5f + rev * 1.2f + (hasCore ? 0.0f : 1.5f);
+                vulnScore.put(pID, score);
+                candidates.add(pID);
+            }
+
+            Collections.sort(candidates, new Comparator<Integer>() {
+                @Override
+                public int compare(Integer a, Integer b) {
+                    return Float.compare(vulnScore.get(b), vulnScore.get(a));
+                }
+            });
+
+            int maxAffected = Math.max(4, Math.min(20, numProvs / 4));
+            int affected = Math.min(maxAffected, candidates.size());
+            float riskBoostBase = targetStats.isOverextended ? 0.22f : 0.14f;
+            float happiDropBase = targetStats.isOverextended ? 0.12f : 0.08f;
+
+            for (int i = 0; i < affected; i++) {
+                int pID = candidates.get(i);
+                float curHappi = CFG.core.getProv(pID).getHappi();
+                float curRev = CFG.core.getProv(pID).getRevRisk();
+                boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(targetCivID));
+                float mult = hasCore ? 0.85f : 1.25f;
+
+                CFG.core.getProv(pID).setHappi(Math.max(0.05f, curHappi - happiDropBase * mult));
+                CFG.core.getProv(pID).setRevRisk(Math.min(1.0f, curRev + riskBoostBase * mult));
+            }
+
+            destabilizeCooldownUntil.put(targetCivID, GameCalendar.TURNID + 5);
+            CFG.menus.updateInGameTopAll(actorCivID);
+            CFG.SFXManager.playSound(SFXManager.SFX_CLICK3);
+
+            String targetName = CFG.core.getCiv(targetCivID).getCivName();
+            String msg = isUkr
+                    ? ("Дестабілізовано " + targetName + ": охоплено " + affected + " провінцій!")
+                    : ("Destabilized " + targetName + ": unrest sparked in " + affected + " provinces!");
+            CFG.toastM.addM(msg, CFG.COLOR_POSITIVE);
+            CFG.toastM.setTimeInView(4000);
+            return true;
+        } catch (Exception ex) {
+            CFG.exceptionStack(ex);
+            return false;
+        }
     }
 
     /**
