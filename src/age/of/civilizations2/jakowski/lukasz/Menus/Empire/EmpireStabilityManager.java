@@ -75,25 +75,43 @@ public class EmpireStabilityManager {
     }
 
     /**
-     * Повертає ліміт ефективного управління без фіксованої бази:
-     * залежить від економіки, ефективності технологій/розвитку та співвідношення економіки до населення.
+     * Повертає ліміт ефективного управління:
+     * враховує ЛИШЕ економіку інтегрованих корінних провінцій (щоб захоплення чужих земель
+     * не збільшувало ліміт миттєво), технології, розвиток та зайнятість населення.
      */
     public static int getGovernanceCapacity(int civID) {
         try {
             if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
                 return 10;
             }
-            long eco = Math.max(0L, CFG.core.getCiv(civID).countEco_WithoutOccupied());
+            int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
+            long coreEco = 0L;
+            long totalEco = Math.max(0L, CFG.core.getCiv(civID).countEco_WithoutOccupied());
+            for (int i = 0; i < numProvs; i++) {
+                int pID = CFG.core.getCiv(civID).getProvID(i);
+                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+                if (CFG.core.getProv(pID).isOccupied()) continue;
+
+                boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
+                float stab = CFG.core.getProv(pID).getProviStability();
+                if (hasCore && stab >= 0.85f && !hasForeignCore(civID, pID)) {
+                    coreEco += Math.max(0, CFG.core.getProv(pID).getEco());
+                }
+            }
+            // Запасний варіант для щойно повсталих держав без асимільованих ядер
+            long effectiveEco = (coreEco > 0L) ? coreEco : (totalEco / 2L);
+
             long pop = Math.max(1L, CFG.core.getCiv(civID).countPop());
             float tech = Math.max(0.0f, CFG.core.getCiv(civID).getTechLevel());
             float dev = Math.max(0.0f, CFG.core.getCiv(civID).fAverageDevelopment);
 
-            double rawEcoCap = Math.sqrt((double)eco) * 0.28;
-            float adminEff = 0.70f + tech * 0.45f + dev * 0.35f;
+            double rawEcoCap = Math.pow((double)Math.max(1L, effectiveEco), 0.54) * 0.14;
+            float adminEff = 0.70f + tech * 0.50f + dev * 0.40f;
 
             // Обернений масштаб населення: якщо економіка сильно відстає від населення (безробіття/бідність), ліміт падає;
             // якщо економіка висока на душу населення — ліміт зростає (до +25%).
-            double ecoPerPop = (double)eco / (double)pop;
+            double ecoPerPop = (double)totalEco / (double)pop;
             float prosperityMult = Math.max(0.75f, Math.min(1.25f, 0.85f + (float)ecoPerPop * 1.5f));
 
             return Math.max(3, (int)Math.round(rawEcoCap * adminEff * prosperityMult));
@@ -136,12 +154,12 @@ public class EmpireStabilityManager {
         boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
         float stab = CFG.core.getProv(pID).getProviStability();
         if (hasCore && stab >= 0.85f && !hasForeignCore(civID, pID)) {
-            return 0.25f; // Інтегровані рідні землі
+            return 1.00f; // Інтегровані рідні землі (1 провінція = 1 одиниця управління)
         }
         if (hasCore) {
-            return 0.75f; // Ядро, але є меншини або нестабільність
+            return 1.20f; // Ядро, але є меншини або нестабільність
         }
-        return 1.20f; // Неінтегрована завойована провінція
+        return 1.50f; // Неінтегрована завойована провінція (+50% навантаження)
     }
 
     /**
