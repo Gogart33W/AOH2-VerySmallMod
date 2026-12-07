@@ -1327,6 +1327,7 @@ extends Menu {
         }
         int n = nElemWidthID = this.getMenuElem(10).getVisibleE() ? 10 : 3;
         this.updateEmpireIndicatorText(false);
+        AutoDevelopManager.filterPlayerMessages();
         if (!MENU_AOC_1) {
             int extraW = 0;
             if (this.getMenuElemsSize() > 14) {

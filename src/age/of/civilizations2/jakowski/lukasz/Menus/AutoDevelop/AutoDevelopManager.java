@@ -5,6 +5,9 @@ import age.of.civilizations2.jakowski.lukasz.Diplomacy.Festivals.Festival;
 import age.of.civilizations2.jakowski.lukasz.GameManager;
 import age.of.civilizations2.jakowski.lukasz.GameValues.GameValues;
 import age.of.civilizations2.jakowski.lukasz.MapA.BuildingsManager;
+import age.of.civilizations2.jakowski.lukasz.Messages.Message;
+import age.of.civilizations2.jakowski.lukasz.Messages.MessageBox_GameData;
+import age.of.civilizations2.jakowski.lukasz.Messages.MessageType;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
@@ -12,7 +15,9 @@ import java.io.FileWriter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * AutoDevelopManager - комплексна автоматизація провінцій:
@@ -40,6 +45,8 @@ public class AutoDevelopManager {
     public static boolean autoInvestEconomy = true;
     public static boolean autoInvestDevelopment = true;
     public static boolean autoDevelopVassals = false;
+    public static boolean blockCallToArms = false;
+    public static boolean blockPeaceOffers = false;
     public static boolean showNotifications = true;
 
     // Авто-будівництво
@@ -123,6 +130,10 @@ public class AutoDevelopManager {
                         smartRoi = Boolean.parseBoolean(line.substring(9));
                     } else if (line.startsWith("developVassals=")) {
                         autoDevelopVassals = Boolean.parseBoolean(line.substring(15));
+                    } else if (line.startsWith("blockCallToArms=")) {
+                        blockCallToArms = Boolean.parseBoolean(line.substring(16));
+                    } else if (line.startsWith("blockPeaceOffers=")) {
+                        blockPeaceOffers = Boolean.parseBoolean(line.substring(17));
                     } else if (line.startsWith("priorities=")) {
                         String[] parts = line.substring(11).split(",");
                         if (parts.length == 4) {
@@ -153,6 +164,8 @@ public class AutoDevelopManager {
             writer.write("buildForts=" + autoBuildForts + "\n");
             writer.write("smartRoi=" + smartRoi + "\n");
             writer.write("developVassals=" + autoDevelopVassals + "\n");
+            writer.write("blockCallToArms=" + blockCallToArms + "\n");
+            writer.write("blockPeaceOffers=" + blockPeaceOffers + "\n");
             writer.write("targetEcoPerc=" + targetEcoPercentage + "\n");
             writer.write("targetHappiness=" + targetHappiness + "\n");
             writer.write("targetStability=" + targetStability + "\n");
@@ -870,6 +883,51 @@ public class AutoDevelopManager {
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
             return 0;
+        }
+    }
+
+    /**
+     * Фільтрує вхідні повідомлення гравця:
+     * 1. Якщо blockCallToArms=true — повністю блокує призови у війни та підготовку до війни.
+     *    Якщо false — об'єднує дублікати призовів в одну й ту ж війну (по iValue).
+     * 2. Якщо blockPeaceOffers=true — блокує спам мирних пропозицій / білого миру від ворогів.
+     */
+    public static void filterPlayerMessages() {
+        try {
+            if (CFG.core == null || CFG.core.getPlayer(CFG.PLAYER_TURN_ID) == null) return;
+            int playerCivID = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+            if (playerCivID <= 0 || playerCivID >= CFG.core.getCivsSize() || CFG.core.getCiv(playerCivID) == null) return;
+            if (CFG.core.getCiv(playerCivID).getCivDiploGD() == null) return;
+
+            MessageBox_GameData mb = CFG.core.getCiv(playerCivID).getCivDiploGD().messageBox;
+            if (mb == null || mb.getMessagesSize() <= 0) return;
+
+            Set<Integer> seenWarCalls = new HashSet<Integer>();
+            for (int i = mb.getMessagesSize() - 1; i >= 0; i--) {
+                Message m = mb.getMessage(i);
+                if (m == null || m.messageType == null) continue;
+
+                boolean isCallToArms = (m.messageType == MessageType.WAR_DECLARED_ON_ALLY || m.messageType == MessageType.PREPARE_FOR_WAR);
+                boolean isPeaceOffer = (m.messageType == MessageType.PEACE_TREATY_LIST_OF_DEMANDS
+                        || m.messageType == MessageType.WE_CAN_SIGN_PEACE
+                        || m.messageType == MessageType.WE_CAN_SIGN_PEACE_STATUS_QUO);
+
+                if (blockCallToArms && isCallToArms) {
+                    mb.removeMessage(i);
+                    continue;
+                }
+                if (blockPeaceOffers && isPeaceOffer) {
+                    mb.removeMessage(i);
+                    continue;
+                }
+                // Дедуплікація призовів в одну й ту саму війну
+                if (!blockCallToArms && m.messageType == MessageType.WAR_DECLARED_ON_ALLY) {
+                    if (!seenWarCalls.add(m.iValue)) {
+                        mb.removeMessage(i);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
         }
     }
 }

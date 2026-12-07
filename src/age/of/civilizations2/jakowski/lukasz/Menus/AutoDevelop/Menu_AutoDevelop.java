@@ -54,6 +54,8 @@ public class Menu_AutoDevelop extends Menu {
     private int idEco150 = -1;
     private int idToggleAutoBuild = -1;
     private int idToggleVassals = -1;
+    private int idToggleBlockCallToArms = -1;
+    private int idToggleBlockPeaceOffers = -1;
     private int idToggleNotifications = -1;
     private int idDemobilizeArmies = -1;
 
@@ -917,6 +919,22 @@ public class Menu_AutoDevelop extends Menu {
         this.idToggleVassals = menuElements.size() - 1;
         curY += smallBtnH + gapM;
 
+        // Блокування спаму призовами у війни та мирними переговорами
+        String blockWarText = isUkr
+                ? (AutoDevelopManager.blockCallToArms ? "[ВКЛ] Блокувати призови у війни" : "[ВИКЛ] Блокувати призови у війни")
+                : (AutoDevelopManager.blockCallToArms ? "[ON] Block Call to Arms" : "[OFF] Block Call to Arms");
+        DevButton blockWarBtn = new DevButton(fitText(blockWarText, colW - padText), -1, col1X, curY, colW, smallBtnH, true, AutoDevelopManager.blockCallToArms, DevButton.ButtonType.TOGGLE);
+        menuElements.add(blockWarBtn);
+        this.idToggleBlockCallToArms = menuElements.size() - 1;
+
+        String blockPeaceText = isUkr
+                ? (AutoDevelopManager.blockPeaceOffers ? "[ВКЛ] Блокувати мирні переговори" : "[ВИКЛ] Блокувати мирні переговори")
+                : (AutoDevelopManager.blockPeaceOffers ? "[ON] Block Peace Offers" : "[OFF] Block Peace Offers");
+        DevButton blockPeaceBtn = new DevButton(fitText(blockPeaceText, colW - padText), -1, col2X, curY, colW, smallBtnH, true, AutoDevelopManager.blockPeaceOffers, DevButton.ButtonType.TOGGLE);
+        menuElements.add(blockPeaceBtn);
+        this.idToggleBlockPeaceOffers = menuElements.size() - 1;
+        curY += smallBtnH + gapM;
+
         String runText = isUkr ? "ЗАПУСТИТИ ЗАРАЗ (НА ПОТОЧНОМУ ХОДІ)" : "RUN AUTOMATION NOW (THIS TURN)";
         DevButton runBtn = new DevButton(fitText(runText, menuW - padText), -1, startX, curY, menuW, actionBtnH, true, false, DevButton.ButtonType.ACTION);
         menuElements.add(runBtn);
@@ -1049,6 +1067,24 @@ public class Menu_AutoDevelop extends Menu {
         // Розвиток васалів
         if (iID == this.idToggleVassals) {
             AutoDevelopManager.autoDevelopVassals = !AutoDevelopManager.autoDevelopVassals;
+            AutoDevelopManager.saveConfig();
+            this.rebuild();
+            return;
+        }
+
+        // Блок призовів у війни
+        if (iID == this.idToggleBlockCallToArms) {
+            AutoDevelopManager.blockCallToArms = !AutoDevelopManager.blockCallToArms;
+            AutoDevelopManager.filterPlayerMessages();
+            AutoDevelopManager.saveConfig();
+            this.rebuild();
+            return;
+        }
+
+        // Блок мирних переговорів
+        if (iID == this.idToggleBlockPeaceOffers) {
+            AutoDevelopManager.blockPeaceOffers = !AutoDevelopManager.blockPeaceOffers;
+            AutoDevelopManager.filterPlayerMessages();
             AutoDevelopManager.saveConfig();
             this.rebuild();
             return;
