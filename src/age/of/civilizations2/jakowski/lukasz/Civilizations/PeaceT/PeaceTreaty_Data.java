@@ -23,6 +23,7 @@ import age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.Vassal.PeaceTr
 import age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.Vassal.PeaceTreaty_ReleaseableVassals_TakeConrol;
 import age.of.civilizations2.jakowski.lukasz.GameValues.GameValues;
 import age.of.civilizations2.jakowski.lukasz.MapA.Distance;
+import age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIGoalManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager;
 import java.util.ArrayList;
 import java.util.List;
@@ -213,6 +214,23 @@ public class PeaceTreaty_Data {
                 }
             }
             boolean hardCapReached = projectedProvs >= (int)(capacity * 1.10f);
+            AIGoalManager.AIGoal aiGoal = AIGoalManager.getGoal(nCivID);
+            boolean hasSpecificTargets = (aiGoal != null && !aiGoal.targetProvIDs.isEmpty()
+                    && (aiGoal.goalType == AIGoalManager.GoalType.FORM_CIVILIZATION || aiGoal.goalType == AIGoalManager.GoalType.CONQUER_CLAIMS));
+            boolean peacefulGoal = (aiGoal != null
+                    && (aiGoal.goalType == AIGoalManager.GoalType.DEVELOP_ECONOMY || aiGoal.goalType == AIGoalManager.GoalType.BUILD_ALLIANCE));
+
+            // Якщо у ШІ є конкретні цілі (напр. формування держави чи претензії), перевіряємо, чи лишились вони в договорі
+            boolean anyGoalTargetLeft = false;
+            if (hasSpecificTargets) {
+                for (int i2 = 0; i2 < this.iProvsLeftToTakeSize; ++i2) {
+                    int pID = this.provsLeftToTake.get(i2);
+                    if (pointsLeft >= this.drawProvOwners.get(pID).iProvinceValue && aiGoal.targetProvIDs.contains(pID)) {
+                        anyGoalTargetLeft = true;
+                        break;
+                    }
+                }
+            }
 
             ArrayList<Float> lScores = new ArrayList<Float>();
             ArrayList<Boolean> lNeigh = new ArrayList<Boolean>();
@@ -227,12 +245,31 @@ public class PeaceTreaty_Data {
 
                 boolean isTrueOwner = (CFG.core.getProv(pID).getTrueOwnerOfProv() == nCivID);
                 boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(nCivID));
-                if (hardCapReached && !isTrueOwner && !hasCore) {
+                boolean isGoalTarget = (hasSpecificTargets && aiGoal.targetProvIDs.contains(pID));
+
+                if (hardCapReached && !isTrueOwner && !hasCore && !isGoalTarget) {
+                    continue;
+                }
+                // Мирні країни або країни, які вже забрали всі свої цілі, не хапають усе підряд
+                if (peacefulGoal && !isTrueOwner && !hasCore) {
+                    continue;
+                }
+                if (hasSpecificTargets && !anyGoalTargetLeft && !isTrueOwner && !hasCore
+                        && aiGoal.personality != AIGoalManager.Personality.EXPANSIONIST) {
                     continue;
                 }
 
                 float dist = (capitalProv >= 0 && pID >= 0) ? Distance.getDistanceFromCapital(capitalProv, pID) : 1.0f;
                 maxDistance = Math.max(maxDistance, dist);
+
+                // 0. Найвищий пріоритет: провінції, які входять у стратегічну мету ШІ!
+                if (isGoalTarget) {
+                    lScores.add(Float.valueOf(this.AI_UseVictoryPoints_CivID_Score(nCivID, pID, 18.0f)));
+                    lNeigh.add(true);
+                    toTake.add(pID);
+                    canTakeNieghProvince = true;
+                    continue;
+                }
 
                 // 1. Reclaiming original cores / true owner
                 if (isTrueOwner) {
