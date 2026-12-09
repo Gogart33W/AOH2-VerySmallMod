@@ -36,6 +36,8 @@ public class EmpireStabilityManager {
     private static final Map<Integer, Integer> provRebellionImmunityUntil = new ConcurrentHashMap<Integer, Integer>();
     private static final Map<Integer, Integer> lastKnownProvOwner = new ConcurrentHashMap<Integer, Integer>();
     private static String loadedBaselineKey = "";
+    private static String cachedScenarioKey = "";
+    private static int lastTurnSeen = -1;
 
     public static class EmpireStats {
         public int numProvs;
@@ -88,41 +90,71 @@ public class EmpireStabilityManager {
     }
 
     private static String getScenarioBaselineKey() {
+        if (!cachedScenarioKey.isEmpty() && GameCalendar.TURNID > 2) {
+            return cachedScenarioKey;
+        }
         try {
             int provsSize = (CFG.core != null) ? CFG.core.getProvinSize() : 0;
-            return "empire_baseline_p" + provsSize + ".cfg";
+            String startYear = "0";
+            try {
+                String y = GameCalendar.getDate_ByTurnIDOnlyYear(1);
+                if (y != null && !y.trim().isEmpty()) {
+                    startYear = y.trim().replaceAll("[^a-zA-Z0-9_-]", "");
+                }
+            } catch (Exception ignored) {
+            }
+            cachedScenarioKey = "empire_baseline_p" + provsSize + "_y" + startYear + ".cfg";
+            return cachedScenarioKey;
         } catch (Exception ignored) {
             return "empire_baseline_default.cfg";
         }
     }
 
+    private static void recordCurrentAsBaseline(String key) {
+        startingBaselineCap.clear();
+        startingBaselineDynCap.clear();
+        int civsSize = CFG.core.getCivsSize();
+        for (int c = 1; c < civsSize; c++) {
+            if (CFG.core.getCiv(c) != null && CFG.core.getCiv(c).getNumOfProvs() > 0) {
+                int startProvs = CFG.core.getCiv(c).getNumOfProvs();
+                int startDyn = computeDynamicCapacity(c);
+                startingBaselineCap.put(c, startProvs);
+                startingBaselineDynCap.put(c, startDyn);
+            }
+        }
+        loadedBaselineKey = key;
+        saveBaselineFile(key);
+    }
+
     /**
      * Фіксує стартовий ліміт ЛИШЕ при створенні нової гри (TURNID <= 2),
-     * або підвантажує збережений стартовий ліміт сценарію без перезапису на пізніх ходах.
+     * або підвантажує збережений стартовий ліміт конкретного сценарію без перезапису на пізніх ходах.
      */
     public static void ensureBaseline() {
         try {
             if (CFG.core == null) return;
+            int turn = GameCalendar.TURNID;
+            if (lastTurnSeen > 0 && turn < lastTurnSeen) {
+                // Почато нову гру або завантажено інше збереження в тій самій сесії
+                loadedBaselineKey = "";
+                cachedScenarioKey = "";
+                startingBaselineCap.clear();
+                startingBaselineDynCap.clear();
+            }
+            lastTurnSeen = turn;
+
             String key = getScenarioBaselineKey();
-            if (GameCalendar.TURNID <= 2) {
+            if (turn <= 2) {
                 if (!key.equals(loadedBaselineKey) || startingBaselineCap.isEmpty()) {
-                    startingBaselineCap.clear();
-                    startingBaselineDynCap.clear();
-                    int civsSize = CFG.core.getCivsSize();
-                    for (int c = 1; c < civsSize; c++) {
-                        if (CFG.core.getCiv(c) != null && CFG.core.getCiv(c).getNumOfProvs() > 0) {
-                            int startProvs = CFG.core.getCiv(c).getNumOfProvs();
-                            int startDyn = computeDynamicCapacity(c);
-                            startingBaselineCap.put(c, startProvs);
-                            startingBaselineDynCap.put(c, startDyn);
-                        }
-                    }
-                    loadedBaselineKey = key;
-                    saveBaselineFile(key);
+                    recordCurrentAsBaseline(key);
                 }
             } else if (!key.equals(loadedBaselineKey)) {
                 loadedBaselineKey = key;
                 loadBaselineFile(key);
+                if (startingBaselineCap.isEmpty()) {
+                    // Якщо для цього сценарію ще немає файлу бази — фіксуємо один раз
+                    recordCurrentAsBaseline(key);
+                }
             }
         } catch (Exception ignored) {
         }
