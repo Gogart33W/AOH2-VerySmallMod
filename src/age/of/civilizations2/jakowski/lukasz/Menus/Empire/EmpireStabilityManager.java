@@ -32,6 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class EmpireStabilityManager {
     private static final Map<Integer, Integer> startingBaselineCap = new ConcurrentHashMap<Integer, Integer>();
     private static final Map<Integer, Integer> startingBaselineDynCap = new ConcurrentHashMap<Integer, Integer>();
+    private static final Map<Integer, Integer> formableBonusCap = new ConcurrentHashMap<Integer, Integer>();
     private static final Map<Integer, Integer> provRebellionImmunityUntil = new ConcurrentHashMap<Integer, Integer>();
     private static final Map<Integer, Integer> lastKnownProvOwner = new ConcurrentHashMap<Integer, Integer>();
     private static String loadedBaselineKey = "";
@@ -216,13 +217,58 @@ public class EmpireStabilityManager {
      * на старті партії дорівнює початковим кордонам країни, а далі зростає разом із
      * прокачкою економіки, технологій та розвитку інтегрованих ядер.
      */
+    public static void addFormableCapacityBonus(int civID, int bonus) {
+        if (civID <= 0 || bonus <= 0) return;
+        int cur = formableBonusCap.containsKey(civID) ? formableBonusCap.get(civID) : 0;
+        formableBonusCap.put(civID, cur + bonus);
+        saveFormBonusFile();
+    }
+
+    private static void saveFormBonusFile() {
+        try {
+            File f = new File("empire_form_bonus.cfg");
+            FileWriter w = new FileWriter(f);
+            for (Map.Entry<Integer, Integer> e : formableBonusCap.entrySet()) {
+                w.write(e.getKey() + "=" + e.getValue() + "\n");
+            }
+            w.close();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void loadFormBonusFile() {
+        try {
+            File f = new File("empire_form_bonus.cfg");
+            if (!f.exists()) return;
+            BufferedReader r = new BufferedReader(new FileReader(f));
+            String line;
+            while ((line = r.readLine()) != null) {
+                int eq = line.indexOf('=');
+                if (eq > 0) {
+                    int c = Integer.parseInt(line.substring(0, eq).trim());
+                    int v = Integer.parseInt(line.substring(eq + 1).trim());
+                    formableBonusCap.put(c, v);
+                }
+            }
+            r.close();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static boolean formBonusLoaded = false;
+
     public static int getGovernanceCapacity(int civID) {
         try {
             if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
                 return 5;
             }
+            if (!formBonusLoaded) {
+                formBonusLoaded = true;
+                loadFormBonusFile();
+            }
             ensureBaseline();
             int dynamicCap = computeDynamicCapacity(civID);
+            int formBonus = formableBonusCap.containsKey(civID) ? formableBonusCap.get(civID) : 0;
             Integer baseCap = startingBaselineCap.get(civID);
             if (baseCap != null && baseCap > 0) {
                 Integer startDyn = startingBaselineDynCap.get(civID);
@@ -230,9 +276,9 @@ public class EmpireStabilityManager {
                 // щоб перезапуск гри ніколи не скидав уже прокачаний ліміт!
                 int dynStart = (startDyn != null && startDyn > 0) ? startDyn : Math.max(3, baseCap / 3);
                 int growthBonus = Math.max(0, dynamicCap - dynStart);
-                return baseCap + growthBonus;
+                return baseCap + growthBonus + formBonus;
             }
-            return dynamicCap;
+            return dynamicCap + formBonus;
         } catch (Exception ex) {
             return 5;
         }
@@ -268,7 +314,7 @@ public class EmpireStabilityManager {
         return false;
     }
 
-    private static float getProvinceGovernanceCost(int civID, int pID) {
+    public static float getProvinceGovernanceCost(int civID, int pID) {
         boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
         float stab = CFG.core.getProv(pID).getProviStability();
         if (hasCore && stab >= 0.85f) {
@@ -305,6 +351,7 @@ public class EmpireStabilityManager {
                 int pID = CFG.core.getCiv(civID).getProvID(i);
                 if (pID < 0 || CFG.core.getProv(pID) == null) continue;
                 if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+                if (CFG.core.getProv(pID).isOccupied()) continue; // Окуповані провінції не входять у ліміт
 
                 totalGovLoad += getProvinceGovernanceCost(civID, pID);
                 int pop = Math.max(1, CFG.core.getProv(pID).getPop().getPops());
@@ -533,6 +580,7 @@ public class EmpireStabilityManager {
             int pID = CFG.core.getCiv(civID).getProvID(i);
             if (pID < 0 || CFG.core.getProv(pID) == null) continue;
             if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+            if (CFG.core.getProv(pID).isOccupied()) continue; // Окуповані провінції не входять у ліміт
 
             totalGovLoad += getProvinceGovernanceCost(civID, pID);
             int pop = Math.max(1, CFG.core.getProv(pID).getPop().getPops());

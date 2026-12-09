@@ -805,6 +805,7 @@ public class VassalManager {
 
             if (formed && absorbVassalProvsOnForm) {
                 // Постійно приєднуємо потрібні провінції васалів до нової держави
+                double absorbedLoad = 0.0;
                 for (Map.Entry<Integer, Integer> entry : savedVassalOwners.entrySet()) {
                     int pID = entry.getKey();
                     int vID = entry.getValue();
@@ -818,6 +819,10 @@ public class VassalManager {
                     if (CFG.core.getProv(pID).getCores() != null && !CFG.core.getProv(pID).getCores().getHaveACore(civID)) {
                         CFG.core.getProv(pID).getCores().addNewCore(civID, GameCalendar.TURNID);
                     }
+                    absorbedLoad += EmpireStabilityManager.getProvinceGovernanceCost(civID, pID);
+                }
+                if (absorbedLoad > 0.0) {
+                    EmpireStabilityManager.addFormableCapacityBonus(civID, (int)Math.round(absorbedLoad));
                 }
                 // Перевіряємо кожного зачепленого васала: якщо провінцій 0 — повністю прибираємо фантомного васала
                 for (Integer vID : new java.util.HashSet<Integer>(savedVassalOwners.values())) {
