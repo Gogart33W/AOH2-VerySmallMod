@@ -182,6 +182,44 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
                 true
         ));
 
+        // Індекс 4: Тумблер поглинання провінцій васалів при формуванні держави
+        boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+        String absorbLbl = isUkr
+                ? (VassalManager.absorbVassalProvsOnForm ? "[ВКЛ] Забрати пров. васалів" : "[ВИКЛ] Забрати пров. васалів")
+                : (VassalManager.absorbVassalProvsOnForm ? "[ON] Absorb Vassal Prov." : "[OFF] Absorb Vassal Prov.");
+        int toggleX = CFG.PADD * 3 + CFG.BUTTON_W * 2 + CFG.BUTTON_W / 2;
+        int toggleW = Math.max(CFG.BUTTON_W * 2, CFG.CIV_INFO_MENU_WIDTH);
+        menuElements.add(new Button_Game(absorbLbl, -1, toggleX, CFG.GAMEHEIGHT - CFG.BUTTON_H - CFG.PADD, toggleW) {
+            @Override
+            public Color getColorE(boolean isActive) {
+                return VassalManager.absorbVassalProvsOnForm ? CFG.COLOR_TEXT_GREEN : super.getColorE(isActive);
+            }
+
+            @Override
+            public void buildElemHover() {
+                boolean ukr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                ArrayList<ME_Hover_2Type> nData = new ArrayList<ME_Hover_2Type>();
+                nData.add(new ME_Hover_2Type_Text_Big(ukr ? "Приєднання земель васалів при формуванні" : "Absorb Vassal Provinces on Form", CFG.COLOR_HOVER_TITLE));
+                nElements.add(new MEHover_2E(nData));
+                nData.clear();
+                nData.add(new ME_Hover_2Type_Space());
+                nElements.add(new MEHover_2E(nData));
+                nData.clear();
+                nData.add(new ME_Hover_2Type_Text(ukr
+                        ? (VassalManager.absorbVassalProvsOnForm
+                            ? "ВКЛ: потрібні провінції васалів перейдуть під вас (повністю поглинутий васал зникне)."
+                            : "ВИКЛ: держава сформується, а васали збережуть свої землі.")
+                        : (VassalManager.absorbVassalProvsOnForm
+                            ? "ON: required vassal provinces are absorbed (fully absorbed vassals disappear)."
+                            : "OFF: vassals keep their provinces while you form the state."),
+                        VassalManager.absorbVassalProvsOnForm ? CFG.COLOR_POSITIVE : CFG.COLOR_GOLD));
+                nElements.add(new MEHover_2E(nData));
+                nData.clear();
+                this.menuElemHover = new ME_Hover_v2(nElements);
+            }
+        });
+
         this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, menuElements);
         this.updateLang();
         this.loadFlag(formTag);
@@ -207,7 +245,7 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
                 try {
                     int pCiv = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
                     String fTag = CFG.formableCivs_GameData.getFormableCivTag();
-                    if (CFG.canFormACiv(pCiv, fTag, false)) {
+                    if (CFG.canFormACiv(pCiv, fTag, false) && !VassalManager.absorbVassalProvsOnForm) {
                         CFG.setDialogType(DialogType.FORM_A_CIV);
                     } else if (VassalManager.canFormCivWithVassals(pCiv, fTag, false)) {
                         if (VassalManager.formCivWithVassals(pCiv)) {
@@ -227,6 +265,16 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
             case 2: {
                 CFG.EDITOR_ACTIVE_GAMEDATA_TAG = CFG.formableCivs_GameData.getFormableCivTag();
                 CFG.setDialogType(DialogType.GO_TO_WIKI);
+                break;
+            }
+            case 4: {
+                VassalManager.absorbVassalProvsOnForm = !VassalManager.absorbVassalProvsOnForm;
+                boolean ukr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                String lbl = ukr
+                        ? (VassalManager.absorbVassalProvsOnForm ? "[ВКЛ] Забрати пров. васалів" : "[ВИКЛ] Забрати пров. васалів")
+                        : (VassalManager.absorbVassalProvsOnForm ? "[ON] Absorb Vassal Prov." : "[OFF] Absorb Vassal Prov.");
+                this.getMenuElem(4).setTextE(lbl);
+                this.getMenuElem(4).buildElemHover();
                 break;
             }
         }

@@ -1,0 +1,292 @@
+package age.of.civilizations2.jakowski.lukasz.Menus.PeaceTreaty;
+
+import age.of.civilizations2.jakowski.lukasz.Button.Button_Casualties;
+import age.of.civilizations2.jakowski.lukasz.Button.Game.Button_Game;
+import age.of.civilizations2.jakowski.lukasz.Button.MenuElemUI;
+import age.of.civilizations2.jakowski.lukasz.Button.Peace.Button_PeaceTreaty;
+import age.of.civilizations2.jakowski.lukasz.CFG;
+import age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Demands;
+import age.of.civilizations2.jakowski.lukasz.GameCalendar;
+import age.of.civilizations2.jakowski.lukasz.IMGManager;
+import age.of.civilizations2.jakowski.lukasz.Images;
+import age.of.civilizations2.jakowski.lukasz.Menu;
+import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.MEHover_2E;
+import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type;
+import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type_Space;
+import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type_Text;
+import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type_Text_Big;
+import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_v2;
+import age.of.civilizations2.jakowski.lukasz.Menus.PeaceTreaty.Response.Menu_PeaceTreaty_Response;
+import age.of.civilizations2.jakowski.lukasz.Render;
+import age.of.civilizations2.jakowski.lukasz.Renderer;
+import age.of.civilizations2.jakowski.lukasz.SFXManager;
+import age.of.civilizations2.jakowski.lukasz.TextB.Text;
+import age.of.civilizations2.jakowski.lukasz.View;
+import age.of.civilizations2.jakowski.lukasz.Z_Other.DialogType;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import java.util.ArrayList;
+import java.util.List;
+
+public class Menu_PeaceTreaty extends Menu {
+    public static int WAR_ID = 0;
+    private String sScore = "";
+    private int iScoreWidth = 0;
+
+    private List<String> formableTags = new ArrayList<String>();
+    private int selectedFormableIdx = 0;
+    private int idFormableTakeBtn = -1;
+    private int idFormableNextBtn = -1;
+
+    public Menu_PeaceTreaty() {
+        for (int i = 0; i < CFG.core.getProvinSize(); i++) {
+            CFG.core.getProv(i).getArmyObject(0).updateArmyWidth(CFG.peaceTreatyData.drawProvOwners.get(i).iProvinceValue);
+        }
+
+        List<MenuElemUI> menuElements = new ArrayList<MenuElemUI>();
+        int topH = Math.max(
+                CFG.BUTTON_H * 4 / 5,
+                Math.max(
+                        IMGManager.getIMG(Images.flagDiplomacyOver).getHeight() + CFG.PADD * 4,
+                        (CFG.TEXT_HEIGHT_DEFAULT + CFG.PADD) * 2 + CFG.PADD
+                )
+        );
+
+        // 0: Top Banner
+        menuElements.add(new Button_PeaceTreaty(CFG.lang.get("PeaceNegotiations"), WAR_ID, 0, 0, CFG.GAMEWIDTH, topH, true, false) {
+            @Override
+            public void buildElemHover() {
+                // Keep default hover or minimal info
+            }
+        });
+
+        // 1: Back (bottom-left)
+        menuElements.add(new Text(null, -1, 0, 0, CFG.BUTTON_W, IMGManager.getIMG(Images.topBar).getHeight()) {
+            @Override
+            public int getPosY() {
+                return CFG.GAMEHEIGHT - this.getHeightE();
+            }
+
+            @Override
+            public int getWidthE() {
+                return Math.max(CFG.BUTTON_W + CFG.BUTTON_W / 2, this.getTextWidthU() + CFG.PADD * 4);
+            }
+
+            @Override
+            public int getSFXElem() {
+                return SFXManager.SFX_CLICK2;
+            }
+        });
+
+        // 2: Casualties
+        int casH = Math.max(CFG.TEXT_HEIGHT_DEFAULT + CFG.PADD * 4, CFG.CIV_FLAG_HEIGHT + CFG.PADD * 2);
+        menuElements.add(new Button_Casualties(
+                WAR_ID,
+                0,
+                CFG.GAMEHEIGHT - IMGManager.getIMG(Images.topBar).getHeight() - CFG.PADD - casH,
+                CFG.CIV_INFO_MENU_WIDTH * 3 / 4,
+                casH,
+                true
+        ));
+
+        // 3: Send Demands (bottom-right)
+        menuElements.add(new Text(null, -1, 0, 0, CFG.BUTTON_W, IMGManager.getIMG(Images.topBar).getHeight()) {
+            @Override
+            public int getPosXE() {
+                return CFG.GAMEWIDTH - this.getWidthE();
+            }
+
+            @Override
+            public int getPosY() {
+                return CFG.GAMEHEIGHT - this.getHeightE();
+            }
+
+            @Override
+            public int getWidthE() {
+                return Math.max(CFG.BUTTON_W + CFG.BUTTON_W / 2, this.getTextWidthU() + CFG.PADD * 4);
+            }
+
+            @Override
+            public int getSFXElem() {
+                return SFXManager.SFX_CLICK3;
+            }
+        });
+
+        // 4 & 5: Кнопка "Взяти провінції для формування..." (якщо у мирному договорі є потрібні провінції)
+        try {
+            int playerCivID = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+            this.formableTags = CFG.peaceTreatyData.getAvailableFormableTags(playerCivID);
+            if (!this.formableTags.isEmpty()) {
+                boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                String fTag = this.formableTags.get(0);
+                String fName = CFG.lang.getCiv(fTag);
+                String btnTxt = (isUkr ? "Для формування: " : "Formable: ") + fName;
+                int btnW = Math.min(CFG.BUTTON_W * 3, Math.max(CFG.BUTTON_W * 2, CFG.GAMEWIDTH / 4));
+                int nextW = (this.formableTags.size() > 1) ? CFG.BUTTON_H : 0;
+                int totalW = btnW + (nextW > 0 ? (nextW + CFG.PADD) : 0);
+                int startX = CFG.GAMEWIDTH / 2 - totalW / 2;
+                int btnY = CFG.GAMEHEIGHT - CFG.BUTTON_H - CFG.PADD;
+
+                menuElements.add(new Button_Game(btnTxt, -1, startX, btnY, btnW) {
+                    @Override
+                    public void buildElemHover() {
+                        boolean ukr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                        ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                        ArrayList<ME_Hover_2Type> nData = new ArrayList<ME_Hover_2Type>();
+                        String activeTag = formableTags.get(selectedFormableIdx % formableTags.size());
+                        nData.add(new ME_Hover_2Type_Text_Big((ukr ? "Взяти землі для: " : "Take provinces for: ") + CFG.lang.getCiv(activeTag), CFG.COLOR_HOVER_TITLE));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+                        nData.add(new ME_Hover_2Type_Space());
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+                        nData.add(new ME_Hover_2Type_Text(ukr
+                                ? "Натисніть, щоб автоматично виділити всі доступні провінції для формування цієї держави!"
+                                : "Click to select all available provinces needed to form this civilization!", CFG.COLOR_POSITIVE));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+                        this.menuElemHover = new ME_Hover_v2(nElements);
+                    }
+                });
+                this.idFormableTakeBtn = menuElements.size() - 1;
+
+                if (this.formableTags.size() > 1) {
+                    menuElements.add(new Button_Game(">", -1, startX + btnW + CFG.PADD, btnY, nextW));
+                    this.idFormableNextBtn = menuElements.size() - 1;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, menuElements);
+
+        try {
+            int playerCivID = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+            int capID = CFG.core.getCiv(playerCivID).getCapitalProvID();
+            String capName = (capID >= 0 && CFG.core.getProv(capID) != null) ? CFG.core.getProv(capID).getName() : "";
+            this.sScore = GameCalendar.getCurrDate() + (capName.isEmpty() ? "" : (" - " + capName));
+            CFG.glyphLay.setText(CFG.fontMain.get(0), this.sScore);
+            this.iScoreWidth = (int)CFG.glyphLay.width;
+        } catch (IndexOutOfBoundsException ex) {
+            this.sScore = "";
+            this.iScoreWidth = 0;
+        }
+
+        this.updateLang();
+    }
+
+    @Override
+    public void updateLang() {
+        this.getMenuElem(1).setTextE(CFG.lang.get("Back"));
+        this.getMenuElem(3).setTextE(CFG.lang.get("SendDemands"));
+    }
+
+    @Override
+    public void draw(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean sliderMenuIsActive) {
+        oSB.setColor(new Color(0.0f, 0.0f, 0.0f, 0.45f));
+        IMGManager.getIMG(Images.gradient).drawO(oSB, iTranslateX, -IMGManager.getIMG(Images.gradient).getHeight() + iTranslateY, CFG.GAMEWIDTH, CFG.BUTTON_H / 2);
+        IMGManager.getIMG(Images.gradient).drawO(oSB, iTranslateX, CFG.GAMEHEIGHT - IMGManager.getIMG(Images.gradient).getHeight() + iTranslateY, CFG.GAMEWIDTH, CFG.BUTTON_H / 2, false, true);
+        oSB.setColor(Color.WHITE);
+
+        int topBarH = IMGManager.getIMG(Images.topBar).getHeight();
+        IMGManager.getIMG(Images.topBar).draw2(oSB, this.getMenuElem(1).getPosXE() + iTranslateX, this.getMenuElem(1).getPosY() + iTranslateY, CFG.PADD * 3 + this.getMenuElem(1).getWidthE(), topBarH, true, true);
+        if (this.getMenuElem(1).getIsHovered()) {
+            IMGManager.getIMG(Images.topBar).draw2(oSB, this.getMenuElem(1).getPosXE() + iTranslateX, this.getMenuElem(1).getPosY() + iTranslateY, CFG.PADD * 3 + this.getMenuElem(1).getWidthE(), topBarH, true, true);
+        }
+
+        IMGManager.getIMG(Images.topBar).draw2(oSB, this.getMenuElem(3).getPosXE() - CFG.PADD * 3 + iTranslateX, this.getMenuElem(3).getPosY() + iTranslateY, CFG.PADD * 3 + this.getMenuElem(3).getWidthE(), topBarH, false, true);
+        if (this.getMenuElem(3).getIsHovered()) {
+            IMGManager.getIMG(Images.topBar).draw2(oSB, this.getMenuElem(3).getPosXE() - CFG.PADD * 3 + iTranslateX, this.getMenuElem(3).getPosY() + iTranslateY, CFG.PADD * 3 + this.getMenuElem(3).getWidthE(), topBarH, false, true);
+        }
+
+        if (!this.sScore.isEmpty()) {
+            oSB.setColor(new Color(CFG.COLOR_GRADIENT_DARK_BLUE.r, CFG.COLOR_GRADIENT_DARK_BLUE.g, CFG.COLOR_GRADIENT_DARK_BLUE.b, 0.55f));
+            int barY = this.getMenuElem(0).getPosY() + this.getMenuElem(0).getHeightE() + iTranslateY;
+            IMGManager.getIMG(Images.gradient).draw(oSB, iTranslateX, barY, CFG.GAMEWIDTH, CFG.TEXT_HEIGHT_DEFAULT + CFG.PADD * 2);
+            oSB.setColor(Color.WHITE);
+            Renderer.drawTextWithShadow(oSB, 0, this.sScore, CFG.GAMEWIDTH / 2 - this.iScoreWidth / 2 + iTranslateX, barY + CFG.PADD, CFG.COLOR_TEXT_NUM_OF_PROVINCES);
+        }
+
+        super.draw(oSB, iTranslateX, iTranslateY, sliderMenuIsActive);
+    }
+
+    @Override
+    public final void actionEL(int iID) {
+        if (iID == 0) {
+            Menu_PeaceTreaty_Response.DRAW_TREATY_PROVINCES = !Menu_PeaceTreaty_Response.DRAW_TREATY_PROVINCES;
+            Render.updateRenderer();
+            for (int i = 0; i < CFG.core.getProvinSize(); i++) {
+                if (Menu_PeaceTreaty_Response.DRAW_TREATY_PROVINCES) {
+                    CFG.core.getProv(i).getArmyObject(0).updateArmyWidth(CFG.peaceTreatyData.drawProvOwners.get(i).iProvinceValue);
+                } else {
+                    CFG.core.getProv(i).getArmyObject(0).updateArmyWidth_Just(i);
+                }
+            }
+            return;
+        }
+        if (iID == 1) {
+            boolean hasDemands = false;
+            for (int i = 0; i < CFG.peaceTreatyData.peaceTreatyGD.civsDemandsDefenders.size(); i++) {
+                if (!((PeaceTreaty_Demands)CFG.peaceTreatyData.peaceTreatyGD.civsDemandsDefenders.get(i)).lDemands.isEmpty()) {
+                    hasDemands = true;
+                    break;
+                }
+            }
+            if (!hasDemands) {
+                for (int i = 0; i < CFG.peaceTreatyData.peaceTreatyGD.civsDemandsAggressors.size(); i++) {
+                    if (!((PeaceTreaty_Demands)CFG.peaceTreatyData.peaceTreatyGD.civsDemandsAggressors.get(i)).lDemands.isEmpty()) {
+                        hasDemands = true;
+                        break;
+                    }
+                }
+            }
+            if (hasDemands) {
+                CFG.setDialogType(DialogType.PEACE_TREATY_BACK_ARE_YOU_SURE);
+            } else {
+                this.onBackPressed();
+            }
+            return;
+        }
+        if (iID == 3) {
+            this.getMenuElem(iID).setCheckboxSt(!this.getMenuElem(iID).getCheckboxSt());
+            CFG.setDialogType(DialogType.SEND_DEMANDS);
+            return;
+        }
+        if (this.idFormableTakeBtn >= 0 && iID == this.idFormableTakeBtn && !this.formableTags.isEmpty()) {
+            int playerCivID = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+            String fTag = this.formableTags.get(this.selectedFormableIdx % this.formableTags.size());
+            int taken = CFG.peaceTreatyData.takeFormableProvinces(playerCivID, fTag);
+            boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+            String fName = CFG.lang.getCiv(fTag);
+            if (taken > 0) {
+                CFG.toastM.addM(isUkr ? ("Виділено " + taken + " пров. для формування: " + fName) : ("Selected " + taken + " prov. to form: " + fName), CFG.COLOR_POSITIVE);
+            } else {
+                CFG.toastM.addM(isUkr ? "Недостатньо очок перемоги або провінції вже вибрано!" : "Not enough victory points or provinces already selected!", CFG.COLOR_GOLD);
+            }
+            CFG.toastM.setTimeInView(3500);
+            return;
+        }
+        if (this.idFormableNextBtn >= 0 && iID == this.idFormableNextBtn && this.formableTags.size() > 1) {
+            this.selectedFormableIdx = (this.selectedFormableIdx + 1) % this.formableTags.size();
+            String fTag = this.formableTags.get(this.selectedFormableIdx);
+            boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+            this.getMenuElem(this.idFormableTakeBtn).setTextE((isUkr ? "Для формування: " : "Formable: ") + CFG.lang.getCiv(fTag));
+            this.getMenuElem(this.idFormableTakeBtn).buildElemHover();
+        }
+    }
+
+    @Override
+    public final void onBackPressed() {
+        backToInGame();
+    }
+
+    public static final void backToInGame() {
+        CFG.menus.setMenuID(View.eINGAME);
+        for (int i = 0; i < CFG.core.getProvinSize(); i++) {
+            CFG.core.getProv(i).getArmyObject(0).updateArmyWidth_Just(i);
+        }
+        CFG.core.checkProvinceActionMenu();
+        CFG.map.getMpB().updateWorldMap_Shaders();
+        CFG.mapModesManager.setActiveMapModeID(CFG.core.getPlayer(CFG.PLAYER_TURN_ID).iACTIVE_VIEW_MODE);
+    }
+}

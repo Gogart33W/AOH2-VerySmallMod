@@ -1939,4 +1939,76 @@ public class PeaceTreaty_Data {
         int out = 0;
         return out;
     }
+
+    /**
+     * Повертає список тегів формованих держав гравця, провінції яких є серед доступних у цьому мирному договорі.
+     */
+    public final List<String> getAvailableFormableTags(int playerCivID) {
+        List<String> result = new ArrayList<String>();
+        age.of.civilizations2.jakowski.lukasz.FormableCivs_GameData prevData = CFG.formableCivs_GameData;
+        try {
+            if (CFG.core == null || playerCivID <= 0 || playerCivID >= CFG.core.getCivsSize()) return result;
+            int tagsCount = CFG.core.getCiv(playerCivID).getTagsCanFormCSize();
+            if (tagsCount <= 0 || this.provsLeftToTake.isEmpty()) return result;
+
+            java.util.HashSet<Integer> availableSet = new java.util.HashSet<Integer>(this.provsLeftToTake);
+            for (int t = 0; t < tagsCount; t++) {
+                String tag = CFG.core.getCiv(playerCivID).getTagsCanFormC(t);
+                if (!CFG.doesNotExists_FormableCiv(tag)) continue;
+                CFG.loadFormableCiv_GameData(tag);
+                if (CFG.formableCivs_GameData == null) continue;
+                int fSize = CFG.formableCivs_GameData.getProvincesSize();
+                for (int i = 0; i < fSize; i++) {
+                    int pID = CFG.formableCivs_GameData.getProvinceID(i);
+                    if (availableSet.contains(pID) && pID >= 0 && pID < this.drawProvOwners.size() && this.drawProvOwners.get(pID).isTaken <= 0) {
+                        result.add(tag);
+                        break;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            CFG.formableCivs_GameData = prevData;
+        }
+        return result;
+    }
+
+    /**
+     * Виділяє в мирному договорі всі доступні провінції, потрібні для формування вказаної цивілізації
+     * (у межах наявних очок перемоги гравця).
+     */
+    public final int takeFormableProvinces(int playerCivID, String formTag) {
+        int count = 0;
+        age.of.civilizations2.jakowski.lukasz.FormableCivs_GameData prevData = CFG.formableCivs_GameData;
+        try {
+            if (CFG.core == null || playerCivID <= 0 || formTag == null || formTag.isEmpty()) return 0;
+            CFG.loadFormableCiv_GameData(formTag);
+            if (CFG.formableCivs_GameData == null) return 0;
+
+            java.util.HashSet<Integer> needed = new java.util.HashSet<Integer>();
+            int fSize = CFG.formableCivs_GameData.getProvincesSize();
+            for (int i = 0; i < fSize; i++) {
+                needed.add(CFG.formableCivs_GameData.getProvinceID(i));
+            }
+
+            List<Integer> candidates = new ArrayList<Integer>();
+            for (int i = 0; i < this.provsLeftToTake.size(); i++) {
+                int pID = this.provsLeftToTake.get(i);
+                if (needed.contains(pID) && pID >= 0 && pID < this.drawProvOwners.size() && this.drawProvOwners.get(pID).isTaken <= 0) {
+                    candidates.add(pID);
+                }
+            }
+
+            for (int pID : candidates) {
+                if (this.takeProvince(pID, playerCivID, playerCivID)) {
+                    count++;
+                }
+            }
+        } catch (Exception ex) {
+            CFG.exceptionStack((Throwable)ex);
+        } finally {
+            CFG.formableCivs_GameData = prevData;
+        }
+        return count;
+    }
 }

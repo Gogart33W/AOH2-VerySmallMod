@@ -22,6 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 4. Налаштування порогів пропозиції васалізації (стосунки 50.0, коефіцієнт бюджету 5.0).
  */
 public class VassalManager {
+    public static boolean absorbVassalProvsOnForm = false;
+
     // Потокобезпечне збереження року та ходу початку васалітету для кожної держави
     private static final Map<Integer, Integer> vassalStartYear = new ConcurrentHashMap<Integer, Integer>();
     private static final Map<Integer, Integer> vassalStartTurn = new ConcurrentHashMap<Integer, Integer>();
@@ -270,6 +272,34 @@ public class VassalManager {
 
             // 3. Синхронізація альянсу
             syncVassalAllianceWithLord(lordCivID, vassalCivID);
+
+            // 4. Синхронізація кольору васала з кольором сюзерена (наприклад, при формуванні нової держави)
+            int lR = CFG.core.getCiv(lordCivID).getR();
+            int lG = CFG.core.getCiv(lordCivID).getG();
+            int lB = CFG.core.getCiv(lordCivID).getB();
+            if (CFG.core.getCiv(vassalCivID).getR() != lR
+                    || CFG.core.getCiv(vassalCivID).getG() != lG
+                    || CFG.core.getCiv(vassalCivID).getB() != lB) {
+                CFG.core.getCiv(vassalCivID).setR(lR);
+                CFG.core.getCiv(vassalCivID).setG(lG);
+                CFG.core.getCiv(vassalCivID).setB(lB);
+                if (Gdx.app != null) {
+                    try {
+                        Gdx.app.postRunnable(new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    if (CFG.map != null && CFG.map.getMpB() != null) {
+                                        CFG.map.getMpB().updateWorldMap_Shaders();
+                                    }
+                                } catch (Exception ignored) {
+                                }
+                            }
+                        });
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
         }
@@ -700,14 +730,23 @@ public class VassalManager {
     }
 
     /**
-     * Формує цивілізацію, дозволяючи зарахувати провінції васалів (не відбираючи їх у васалів).
+     * Формує цивілізацію, дозволяючи зарахувати провінції васалів:
+     * - Якщо absorbVassalProvsOnForm == true: потрібні провінції васалів приєднуються до гравця
+     *   (і якщо васал втрачає всі провінції — він зникає без фантомного васалітету).
+     * - Якщо absorbVassalProvsOnForm == false: васали зберігають свої провінції.
+     * - У будь-якому разі оновлює колір усіх васалів під нову сформовану державу.
      */
     public static boolean formCivWithVassals(int civID) {
         try {
             if (CFG.formableCivs_GameData == null || CFG.core == null) return false;
             String tag = CFG.formableCivs_GameData.getFormableCivTag();
-            if (CFG.canFormACiv(civID, tag, false)) {
-                return CFG.formCiv(civID);
+            if (CFG.canFormACiv(civID, tag, false) && !absorbVassalProvsOnForm) {
+                boolean res = CFG.formCiv(civID);
+                if (res) {
+                    syncVassalsWithLord(civID);
+                    CFG.map.getMpB().updateWorldMap_Shaders();
+                }
+                return res;
             }
             if (!canFormCivWithVassals(civID, tag, false)) {
                 return false;
@@ -729,20 +768,59 @@ public class VassalManager {
 
             boolean formed = CFG.formCiv(civID);
 
-            for (Map.Entry<Integer, Integer> entry : savedVassalOwners.entrySet()) {
-                CFG.core.getProv(entry.getKey()).setCivId(entry.getValue(), false);
-            }
-            if (formed && origCapital >= 0 && savedVassalOwners.containsKey(CFG.core.getCiv(civID).getCapitalProvID())) {
-                CFG.core.getCiv(civID).setCapitalProvID(origCapital);
+            if (formed && absorbVassalProvsOnForm) {
+                // Постійно приєднуємо потрібні провінції васалів до нової держави
+                for (Map.Entry<Integer, Integer> entry : savedVassalOwners.entrySet()) {
+                    int pID = entry.getKey();
+                    int vID = entry.getValue();
+                    int lordArmy = CFG.core.getProv(pID).getArmyCivID1(civID);
+                    int vArmy = CFG.core.getProv(pID).getArmyCivID1(vID);
+                    CFG.core.getProv(pID).updateArmy4(vID, 0);
+                    CFG.core.getProv(pID).updateArmy4(civID, lordArmy + vArmy);
+                    CFG.core.getProv(pID).setTrueOwnerOfProv(civID);
+                    CFG.core.getProv(pID).setCivId(civID, false);
+                    CFG.core.getProv(pID).setRevRisk(0.0f);
+                    if (CFG.core.getProv(pID).getCores() != null && !CFG.core.getProv(pID).getCores().getHaveACore(civID)) {
+                        CFG.core.getProv(pID).getCores().addNewCore(civID, GameCalendar.TURNID);
+                    }
+                }
+                // Перевіряємо кожного зачепленого васала: якщо провінцій 0 — повністю прибираємо фантомного васала
+                for (Integer vID : new java.util.HashSet<Integer>(savedVassalOwners.values())) {
+                    CFG.core.getCiv(vID).updateNumberOfUnits();
+                    if (CFG.core.getCiv(vID).getNumOfProvs() <= 0) {
+                        for (int p = 0; p < CFG.core.getProvinSize(); p++) {
+                            int remArmy = CFG.core.getProv(p).getArmyCivID1(vID);
+                            if (remArmy > 0) {
+                                CFG.core.getProv(p).updateArmy4(vID, 0);
+                                CFG.core.getProv(p).updateArmy4(civID, CFG.core.getProv(p).getArmyCivID1(civID) + remArmy);
+                            }
+                        }
+                        CFG.core.getCiv(vID).setNumberOfUnits(0);
+                        CFG.core.getCiv(vID).setPuppetOfCivId(vID);
+                        CFG.core.getCiv(civID).removeVassalN(vID);
+                        onVassalLiberated(vID);
+                    }
+                    CFG.core.buildCivilizationRegions(vID);
+                    CFG.core.buildCivilizationsRegions_TextOver(vID);
+                }
+                CFG.core.getCiv(civID).updateNumberOfUnits();
+            } else {
+                // Залишаємо провінції васалам
+                for (Map.Entry<Integer, Integer> entry : savedVassalOwners.entrySet()) {
+                    CFG.core.getProv(entry.getKey()).setCivId(entry.getValue(), false);
+                }
+                if (formed && origCapital >= 0 && savedVassalOwners.containsKey(CFG.core.getCiv(civID).getCapitalProvID())) {
+                    CFG.core.getCiv(civID).setCapitalProvID(origCapital);
+                }
+                for (Integer vID : new java.util.HashSet<Integer>(savedVassalOwners.values())) {
+                    CFG.core.buildCivilizationRegions(vID);
+                    CFG.core.buildCivilizationsRegions_TextOver(vID);
+                }
             }
 
             if (formed) {
                 CFG.core.buildCivilizationRegions(civID);
                 CFG.core.buildCivilizationsRegions_TextOver(civID);
-                for (Integer vassalID : new java.util.HashSet<Integer>(savedVassalOwners.values())) {
-                    CFG.core.buildCivilizationRegions(vassalID);
-                    CFG.core.buildCivilizationsRegions_TextOver(vassalID);
-                }
                 syncVassalsWithLord(civID);
                 CFG.menus.updateInGameTopAll(civID);
                 CFG.map.getMpB().updateWorldMap_Shaders();

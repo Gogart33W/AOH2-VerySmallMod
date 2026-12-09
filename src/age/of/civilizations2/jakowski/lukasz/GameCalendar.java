@@ -114,6 +114,7 @@ public class GameCalendar {
         try {
             age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.syncAllVassals();
             age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager.updateTurn();
+            age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIGoalManager.updateTurn();
             age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager.runAutoDevelopTurn();
             age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager.filterPlayerMessages();
         } catch (Exception ignored) {

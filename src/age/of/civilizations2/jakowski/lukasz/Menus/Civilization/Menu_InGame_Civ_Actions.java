@@ -103,6 +103,7 @@ import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_v2;
 import age.of.civilizations2.jakowski.lukasz.Menus.Build.Menu_InGame_BuildForeign;
 import age.of.civilizations2.jakowski.lukasz.Menus.Civilization.Menu_InGame_Civ;
 import age.of.civilizations2.jakowski.lukasz.Menus.Civilization.Menu_InGame_Civ_Decisions;
+import age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIGoalManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Civilization.Menu_InGame_ProposeFormUnion;
 import age.of.civilizations2.jakowski.lukasz.Menus.Continents.Menu_InGame_LeaderC;
@@ -272,6 +273,99 @@ extends Menu {
                 }
             });
             nPosY += tempElemH;
+
+            if (targetCivID != CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId()) {
+                final AIGoalManager.AIGoal aiGoal = AIGoalManager.getGoal(targetCivID);
+                String goalLeft = isUkr ? "Цілі ШІ" : "AI Goal";
+                String goalRight = AIGoalManager.getGoalShortLabel(aiGoal, isUkr);
+                menuElems.add(new Button_DiplomacyAction_TextRight(Images.diploRelations, goalLeft, 0, 0, nPosY, menuW - 2, tempElemH, true, goalRight, Images.provinces) {
+                    @Override
+                    public void drawMEH2(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
+                        if (this.menuElemHover != null) {
+                            this.menuElemHover.drawAlwaysBelowMEH(oSB, Menu_InGame_Civ_Actions.this.getPosX() + this.getWidthE() + Core.PADDING + iTranslateX, Touch.getMousePosY());
+                        }
+                    }
+
+                    @Override
+                    public void actionElem(int iID) {
+                        AIGoalManager.AIGoal g = AIGoalManager.getGoal(targetCivID);
+                        if (g != null && !g.targetProvIDs.isEmpty()) {
+                            int idx = g.cycleCursor % g.targetProvIDs.size();
+                            g.cycleCursor++;
+                            int pID = g.targetProvIDs.get(idx);
+                            if (pID >= 0 && CFG.core.getProv(pID) != null) {
+                                CFG.map.getMpC().centerToProvID(pID);
+                                CFG.core.setActiveProvID(pID);
+                                String pName = CFG.core.getProv(pID).getName();
+                                int ownerID = CFG.core.getProv(pID).getCivId();
+                                String ownerName = (ownerID > 0 && ownerID < CFG.core.getCivsSize()) ? CFG.core.getCiv(ownerID).getCivName() : "";
+                                String msg = (isUkr ? "Ціль [" + (idx + 1) + "/" + g.targetProvIDs.size() + "]: " : "Target [" + (idx + 1) + "/" + g.targetProvIDs.size() + "]: ")
+                                        + pName + (ownerName.isEmpty() ? "" : (" (" + ownerName + ")"));
+                                CFG.toastM.addM(msg, CFG.COLOR_GOLD);
+                                CFG.toastM.setTimeInView(3500);
+                            }
+                        } else {
+                            String msg = (isUkr ? "Характер: " : "Personality: ") + AIGoalManager.getPersonalityName(g.personality, isUkr)
+                                    + " | " + AIGoalManager.getGoalShortLabel(g, isUkr);
+                            CFG.toastM.addM(msg, CFG.COLOR_POSITIVE);
+                            CFG.toastM.setTimeInView(3000);
+                        }
+                    }
+
+                    @Override
+                    public void buildElemHover() {
+                        AIGoalManager.AIGoal g = AIGoalManager.getGoal(targetCivID);
+                        ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                        ArrayList<age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type> nData = new ArrayList<age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type>();
+
+                        nData.add(new ME_Hover_2Type_Text_Big(isUkr ? "Стратегія та інтереси ШІ" : "AI Strategy & Interests", CFG.COLOR_HOVER_TITLE));
+                        nData.add(new ME_Hover_2Type_Flag_Big(targetCivID, CFG.PADD, 0));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        nData.add(new ME_Hover_2Type_Space());
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Характер: " : "Personality: ") + AIGoalManager.getPersonalityName(g.personality, isUkr), CFG.COLOR_GOLD));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Поточна мета: " : "Current Goal: ") + AIGoalManager.getGoalShortLabel(g, isUkr), CFG.COLOR_POSITIVE));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        if (!g.targetProvIDs.isEmpty()) {
+                            nData.add(new ME_Hover_2Type_Space());
+                            nElements.add(new MEHover_2E(nData));
+                            nData.clear();
+
+                            int limit = Math.min(6, g.targetProvIDs.size());
+                            StringBuilder sb = new StringBuilder(isUkr ? "Цільові провінції: " : "Target provinces: ");
+                            for (int k = 0; k < limit; k++) {
+                                int pID = g.targetProvIDs.get(k);
+                                if (pID >= 0 && CFG.core.getProv(pID) != null) {
+                                    if (k > 0) sb.append(", ");
+                                    sb.append(CFG.core.getProv(pID).getName());
+                                }
+                            }
+                            if (g.targetProvIDs.size() > limit) {
+                                sb.append(" (+").append(g.targetProvIDs.size() - limit).append(")");
+                            }
+                            nData.add(new ME_Hover_2Type_TextDesc(sb.toString()));
+                            nElements.add(new MEHover_2E(nData));
+                            nData.clear();
+
+                            nData.add(new ME_Hover_2Type_Text(isUkr ? "Натисніть, щоб переглянути на карті!" : "Click to cycle targets on the map!", CFG.COLOR_GOLD));
+                            nElements.add(new MEHover_2E(nData));
+                            nData.clear();
+                        }
+
+                        this.menuElemHover = new ME_Hover_v2(nElements);
+                    }
+                });
+                nPosY += tempElemH;
+            }
         }
         if (CFG.getActiveCivInfoId() == CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId()) {
             boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
