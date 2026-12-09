@@ -7,6 +7,7 @@ import age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManage
 import age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.Menu_AutoDevelop;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIGoalManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager;
+import age.of.civilizations2.jakowski.lukasz.Menus.Empire.Menu_InGame_EmpireStability;
 import age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager;
 import com.badlogic.gdx.math.Matrix4;
 
@@ -680,6 +681,10 @@ extends Menu {
                         nData.clear();
 
                         nData.add(new ME_Hover_2Type_Text(isUkr ? "Порада: Економіка, наука й розвиток підвищують ліміт; васали не навантажують його!" : "Tip: Economy, tech & dev raise capacity; vassals cost 0!", CFG.COLOR_GOLD));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+
+                        nData.add(new ME_Hover_2Type_Text(isUkr ? "[Натисніть, щоб відкрити панель стабільності та рішень]" : "[Click to open Stability & Decisions Panel]", CFG.COLOR_POSITIVE));
                         nElements.add(new MEHover_2E(nData));
                         nData.clear();
 
@@ -1534,19 +1539,9 @@ extends Menu {
             }
             case 15: {
                 this.updateEmpireIndicatorText(true);
+                Menu_InGame_EmpireStability.open();
                 if (CFG.gameAction.getActiveTurnStateID() == GameAction.TurnStates.INPUT_ORDERS) {
                     this.getMenuElem(iID).buildElemHover();
-                }
-                try {
-                    int pCiv = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null) ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
-                    EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(pCiv);
-                    boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
-                    String msg = isUkr
-                            ? ("Імперія: " + stats.govLoad + " / " + stats.capacity + " (" + stats.numProvs + " пров.) | Поневол.: " + stats.subjugatedPct + "% | Щастя: " + stats.avgHappiPct + "%")
-                            : ("Empire: " + stats.govLoad + " / " + stats.capacity + " (" + stats.numProvs + " prov.) | Subjugated: " + stats.subjugatedPct + "% | Happiness: " + stats.avgHappiPct + "%");
-                    CFG.toastM.addM(msg, stats.overPct >= 40 ? CFG.COLOR_NEGATIVE_2 : (stats.isOverextended ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE));
-                    CFG.toastM.setTimeInView(3500);
-                } catch (Exception ignored) {
                 }
                 break;
             }

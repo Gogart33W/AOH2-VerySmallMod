@@ -142,7 +142,8 @@ public class AIGoalManager {
             boolean isVassal = (CFG.core.getCiv(civID).getPuppetOfCiv() != civID);
             EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(civID);
 
-            if (isVassal || stats.isOverextended) {
+            boolean internalUnrest = (stats.highUnrestProvs >= Math.max(3, numProvs / 6) || stats.avgHappiPct < 60);
+            if (isVassal || stats.isOverextended || internalUnrest) {
                 goal.goalType = GoalType.DEVELOP_ECONOMY;
                 civGoals.put(civID, goal);
                 return goal;

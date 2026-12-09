@@ -13,6 +13,7 @@ import java.io.FileWriter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -35,6 +36,13 @@ public class EmpireStabilityManager {
     private static final Map<Integer, Integer> formableBonusCap = new ConcurrentHashMap<Integer, Integer>();
     private static final Map<Integer, Integer> provRebellionImmunityUntil = new ConcurrentHashMap<Integer, Integer>();
     private static final Map<Integer, Integer> lastKnownProvOwner = new ConcurrentHashMap<Integer, Integer>();
+    private static final Map<Integer, Integer> warWeariness = new ConcurrentHashMap<Integer, Integer>();
+    private static final Map<String, Integer> decisionCooldownUntil = new ConcurrentHashMap<String, Integer>();
+
+    public static final int DEC_TAX_RELIEF = 0;
+    public static final int DEC_INTEGRATION = 1;
+    public static final int DEC_PACIFICATION = 2;
+    public static final int DEC_CONCESSIONS = 3;
     private static String loadedBaselineKey = "";
     private static String cachedScenarioKey = "";
     private static int lastTurnSeen = -1;
@@ -71,17 +79,17 @@ public class EmpireStabilityManager {
                 GameValues.gvAssimilate.ASSIMILATION_FINAL_MULTIPLIER = 0.55f;
             }
             if (GameValues.gvRebels != null) {
-                // Повстають насамперед поневолені народи (за ядрами та історичними тегами), а не громадянська війна
-                // і без нескінченної рекурсії повстань всередині новостворених країн
-                GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_HAPPINESS_BELOW = 0.55f;
+                // Повстають насамперед нестабільні та нещодавно приєднані землі (за ядрами та історичними тегами)
+                GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_HAPPINESS_BELOW = 0.48f;
                 GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_STABILITY_BELOW = 0.65f;
-                GameValues.gvRebels.START_UPRAISE_IGNITE_REV_RISK_VALUE = 0.68f;
-                GameValues.gvRebels.START_UPRAISE_IGNITE_RANDOM_CHANCE_100 = 28;
-                GameValues.gvRebels.UPDATE_IGNITE_EVERY_X_TURNS = 8;
+                GameValues.gvRebels.START_UPRAISE_IGNITE_REV_RISK_VALUE = 0.72f;
+                GameValues.gvRebels.START_UPRAISE_IGNITE_RANDOM_CHANCE_100 = 24;
+                GameValues.gvRebels.START_UPRAISE_MIN_REV_RISK_IN_PROVINCE_TO_JOIN = 0.38f;
+                GameValues.gvRebels.UPDATE_IGNITE_EVERY_X_TURNS = 16;
                 GameValues.gvRebels.REBELS_WON_MAX_REV_RISK = 0.0f;
                 GameValues.gvRebels.REBELS_WON_MIN_HAPPINESS = 0.72f;
-                GameValues.gvRebels.UPRISING_FROM_CORES_CHANCE_100 = 95;
-                GameValues.gvRebels.UPRISING_FROM_SUGGESTED_CIVS_CHANCE_100 = 90;
+                GameValues.gvRebels.UPRISING_FROM_CORES_CHANCE_100 = 100;
+                GameValues.gvRebels.UPRISING_FROM_SUGGESTED_CIVS_CHANCE_100 = 100;
                 GameValues.gvRebels.CIVIL_WAR_PROVINCES_REV_RISK = 0.90f;
             }
         } catch (Exception ex) {
@@ -588,10 +596,23 @@ public class EmpireStabilityManager {
                 lastKnownProvOwner.put(pID, curOwner);
             }
 
+            deduplicateRebelCivs();
+            civsSize = CFG.core.getCivsSize();
+
             for (int civID = 1; civID < civsSize; civID++) {
                 if (CFG.core.getCiv(civID) == null) continue;
                 int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
-                if (numProvs <= 0) continue;
+                if (numProvs <= 0) {
+                    warWeariness.remove(civID);
+                    continue;
+                }
+
+                int curW = warWeariness.containsKey(civID) ? warWeariness.get(civID) : 0;
+                if (CFG.core.getCiv(civID).isAtWarC()) {
+                    warWeariness.put(civID, Math.min(100, curW + 1));
+                } else if (curW > 0) {
+                    warWeariness.put(civID, Math.max(0, curW - 1));
+                }
 
                 processCivilization(civID, numProvs, civID == playerCivID);
             }
@@ -689,28 +710,47 @@ public class EmpireStabilityManager {
             } catch (Exception ignored) {
             }
 
-            // Провінції з чужими ядрами, іншою релігією, низькою стабільністю або без національного ядра бунтують;
-            // Інтегровані рідні землі без чужих ядер не повстають проти власної держави
+            // Провінції зі стабільністю >= 90% повстають ЛИШЕ у вкрай критичних випадках
+            // (екстремальні податки, затяжні війни, критично низьке щастя).
+            float taxLvl = CFG.core.getCiv(civID).getTaxationLvl();
+            int weariness = getWarWeariness(civID);
+            boolean extremeCrisis = (avgHappi < 0.42f || happi < 0.38f || taxLvl >= 1.35f || (atWar && weariness >= 35 && overRatio >= 0.50f));
+
+            if (stab >= 0.90f && !extremeCrisis) {
+                if (revRisk > 0.0f) {
+                    CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, revRisk - 0.015f));
+                }
+                continue;
+            }
+
+            // Інтегровані рідні землі без чужих ядер та іншої релігії не повстають проти власної держави,
+            // якщо немає критичної кризи
             boolean fCore = hasForeignCore(civID, pID);
-            if (hasCore && !fCore && stab >= 0.85f && !diffReligion && happi >= 0.45f) {
+            if (hasCore && !fCore && stab >= 0.80f && !diffReligion && !extremeCrisis) {
+                if (revRisk > 0.0f) {
+                    CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, revRisk - 0.012f));
+                }
                 continue;
             }
 
             float localUnrestFactor = 0.0f;
-            if (stab < 0.85f) {
-                localUnrestFactor += (0.85f - stab) * 1.15f;
+            if (stab < 0.90f) {
+                localUnrestFactor += (0.90f - stab) * 1.15f;
             }
             if (!hasCore) {
                 localUnrestFactor += 0.35f;
             }
-            if (fCore) {
+            if (fCore && stab < 0.90f) {
                 localUnrestFactor += 0.30f;
             }
-            if (diffReligion) {
-                localUnrestFactor += 0.25f;
+            if (diffReligion && stab < 0.90f) {
+                localUnrestFactor += 0.22f;
             }
-            if (happi < 0.58f) {
-                localUnrestFactor += (0.58f - happi) * 1.2f;
+            if (happi < 0.55f) {
+                localUnrestFactor += (0.55f - happi) * 1.25f;
+            }
+            if (extremeCrisis) {
+                localUnrestFactor += 0.25f;
             }
 
             if (localUnrestFactor <= 0.05f) {
@@ -833,7 +873,26 @@ public class EmpireStabilityManager {
                 }
             }
 
-            // 3. Інвестиція в економіку для розширення ліміту управління та зниження безробіття
+            // 3. Якщо в ШІ накопичився високий ризик бунту — використовує державні рішення стабілізації
+            EmpireStats st = getStats(civID);
+            if (st.highUnrestProvs >= 3 && getDecisionCooldownLeft(civID, DEC_INTEGRATION) == 0
+                    && gold >= getDecisionGoldCost(civID, DEC_INTEGRATION) + 400L
+                    && CFG.core.getCiv(civID).getDiploPoints() >= getDecisionDiploCost(DEC_INTEGRATION)) {
+                executeDecision(civID, DEC_INTEGRATION, true);
+                gold = CFG.core.getCiv(civID).getGold();
+            } else if (st.maxRevRiskPct >= 45 && getDecisionCooldownLeft(civID, DEC_PACIFICATION) == 0
+                    && gold >= getDecisionGoldCost(civID, DEC_PACIFICATION) + 300L
+                    && CFG.core.getCiv(civID).getDiploPoints() >= getDecisionDiploCost(DEC_PACIFICATION)) {
+                executeDecision(civID, DEC_PACIFICATION, true);
+                gold = CFG.core.getCiv(civID).getGold();
+            } else if (st.avgHappiPct < 65 && getDecisionCooldownLeft(civID, DEC_TAX_RELIEF) == 0
+                    && gold >= getDecisionGoldCost(civID, DEC_TAX_RELIEF) + 300L
+                    && CFG.core.getCiv(civID).getDiploPoints() >= getDecisionDiploCost(DEC_TAX_RELIEF)) {
+                executeDecision(civID, DEC_TAX_RELIEF, true);
+                gold = CFG.core.getCiv(civID).getGold();
+            }
+
+            // 4. Інвестиція в економіку для розширення ліміту управління та зниження безробіття
             if (bestEcoProv >= 0 && gold >= 1500L) {
                 int maxGold = GameManager.invest_MaxEconomy_Gold(bestEcoProv, civID);
                 int toInvest = (int)Math.min((long)maxGold, gold / 3L);
@@ -842,6 +901,301 @@ public class EmpireStabilityManager {
                 }
             }
         } catch (Exception ignored) {
+        }
+    }
+
+    public static int getWarWeariness(int civID) {
+        Integer w = warWeariness.get(civID);
+        return (w != null) ? w : 0;
+    }
+
+    /**
+     * Гарантує відсутність двійників повстанських країн (напр. дві-три Угорщини одночасно).
+     * Усі дублікати з однаковим реальним тегом або назвою зливаються в одну державу.
+     */
+    private static void deduplicateRebelCivs() {
+        try {
+            if (CFG.core == null) return;
+            int civsSize = CFG.core.getCivsSize();
+            Map<String, Integer> primaryNormalByTag = new HashMap<String, Integer>();
+            Map<String, Integer> primaryRebelByTag = new HashMap<String, Integer>();
+
+            for (int c = 1; c < civsSize; c++) {
+                if (CFG.core.getCiv(c) == null || CFG.core.getCiv(c).getNumOfProvs() <= 0) continue;
+                String rawTag = CFG.core.getCiv(c).getCivTag();
+                if (rawTag == null || rawTag.isEmpty()) continue;
+                String realTag = rawTag;
+                try {
+                    String rt = CFG.ideologiesMgr.getRealTag(rawTag);
+                    if (rt != null && !rt.isEmpty()) realTag = rt;
+                } catch (Exception ignored) {
+                }
+
+                boolean isRebel = false;
+                try {
+                    isRebel = CFG.ideologiesMgr.getIdeologyID(CFG.core.getCiv(c).getIdeology()).REVOLUTIONARY;
+                } catch (Exception ignored) {
+                }
+
+                if (!isRebel) {
+                    if (!primaryNormalByTag.containsKey(realTag)) {
+                        primaryNormalByTag.put(realTag, c);
+                    }
+                } else {
+                    Integer existingRebel = primaryRebelByTag.get(realTag);
+                    if (existingRebel != null && existingRebel.intValue() != c) {
+                        mergeDuplicateCiv(c, existingRebel.intValue(), true);
+                    } else {
+                        Integer existingNormal = primaryNormalByTag.get(realTag);
+                        if (existingNormal != null && existingNormal.intValue() != c && !CFG.core.getCiv(c).isAtWarC()) {
+                            mergeDuplicateCiv(c, existingNormal.intValue(), false);
+                        } else {
+                            primaryRebelByTag.put(realTag, c);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void mergeDuplicateCiv(int dupCivID, int targetCivID, boolean transferWars) {
+        try {
+            if (dupCivID <= 0 || targetCivID <= 0 || dupCivID == targetCivID) return;
+            if (CFG.core.getCiv(dupCivID) == null || CFG.core.getCiv(targetCivID) == null) return;
+
+            if (transferWars && CFG.core.getCiv(dupCivID).isAtWarWithCivs != null) {
+                List<Integer> wars = new ArrayList<Integer>(CFG.core.getCiv(dupCivID).isAtWarWithCivs);
+                for (Integer enemy : wars) {
+                    if (enemy > 0 && enemy != targetCivID && CFG.core.getCiv(enemy) != null
+                            && CFG.core.getCiv(enemy).getNumOfProvs() > 0
+                            && !CFG.core.getCivsAtWar(targetCivID, enemy)) {
+                        CFG.core.declareWar(targetCivID, enemy, false);
+                    }
+                }
+            }
+
+            List<Integer> provs = new ArrayList<Integer>();
+            int nProvs = CFG.core.getCiv(dupCivID).getNumOfProvs();
+            for (int i = 0; i < nProvs; i++) {
+                provs.add(CFG.core.getCiv(dupCivID).getProvID(i));
+            }
+            for (Integer pID : provs) {
+                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                int tArmy = CFG.core.getProv(pID).getArmyCivID1(targetCivID);
+                int dArmy = CFG.core.getProv(pID).getArmyCivID1(dupCivID);
+                CFG.core.getProv(pID).updateArmy4(dupCivID, 0);
+                CFG.core.getProv(pID).updateArmy4(targetCivID, tArmy + dArmy);
+                CFG.core.getProv(pID).setTrueOwnerOfProv(targetCivID);
+                CFG.core.getProv(pID).setCivId(targetCivID, false);
+                CFG.core.getProv(pID).setRevRisk(0.0f);
+                if (CFG.core.getProv(pID).getCores() != null && !CFG.core.getProv(pID).getCores().getHaveACore(targetCivID)) {
+                    CFG.core.getProv(pID).getCores().addNewCore(targetCivID, GameCalendar.TURNID);
+                }
+            }
+
+            int totalProvs = CFG.core.getProvinSize();
+            for (int p = 0; p < totalProvs; p++) {
+                if (CFG.core.getProv(p) == null) continue;
+                int rem = CFG.core.getProv(p).getArmyCivID1(dupCivID);
+                if (rem > 0) {
+                    CFG.core.getProv(p).updateArmy4(dupCivID, 0);
+                    CFG.core.getProv(p).updateArmy4(targetCivID, CFG.core.getProv(p).getArmyCivID1(targetCivID) + rem);
+                }
+            }
+
+            CFG.core.getCiv(dupCivID).updateNumberOfUnits();
+            CFG.core.getCiv(targetCivID).updateNumberOfUnits();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static int getDecisionGoldCost(int civID, int decID) {
+        int numProvs = (CFG.core != null && civID > 0 && civID < CFG.core.getCivsSize() && CFG.core.getCiv(civID) != null)
+                ? Math.max(1, CFG.core.getCiv(civID).getNumOfProvs()) : 10;
+        switch (decID) {
+            case DEC_TAX_RELIEF:
+                return Math.max(400, Math.min(4500, numProvs * 18));
+            case DEC_INTEGRATION:
+                return Math.max(600, Math.min(6000, numProvs * 25));
+            case DEC_PACIFICATION:
+                return Math.max(500, Math.min(4000, numProvs * 15));
+            case DEC_CONCESSIONS:
+                return Math.max(450, Math.min(5000, numProvs * 20));
+            default:
+                return 500;
+        }
+    }
+
+    public static int getDecisionDiploCost(int decID) {
+        switch (decID) {
+            case DEC_TAX_RELIEF: return 2;
+            case DEC_INTEGRATION: return 2;
+            case DEC_PACIFICATION: return 1;
+            case DEC_CONCESSIONS: return 3;
+            default: return 2;
+        }
+    }
+
+    public static int getDecisionCooldownLeft(int civID, int decID) {
+        Integer until = decisionCooldownUntil.get(civID + "_" + decID);
+        if (until == null) return 0;
+        return Math.max(0, until - GameCalendar.TURNID);
+    }
+
+    public static boolean executeDecision(int civID, int decID, boolean silent) {
+        try {
+            if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
+                return false;
+            }
+            if (getDecisionCooldownLeft(civID, decID) > 0) return false;
+            int goldCost = getDecisionGoldCost(civID, decID);
+            int diploCost = getDecisionDiploCost(decID);
+            if (CFG.core.getCiv(civID).getGold() < goldCost || CFG.core.getCiv(civID).getDiploPoints() < diploCost) {
+                return false;
+            }
+
+            CFG.core.getCiv(civID).setGold(CFG.core.getCiv(civID).getGold() - goldCost);
+            CFG.core.getCiv(civID).setDiploPoints(Math.max(0, CFG.core.getCiv(civID).getDiploPoints() - diploCost));
+
+            int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
+            int cd = 15;
+            final Map<Integer, Float> scores = new HashMap<Integer, Float>();
+            List<Integer> provs = new ArrayList<Integer>();
+            for (int i = 0; i < numProvs; i++) {
+                int pID = CFG.core.getCiv(civID).getProvID(i);
+                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0 || CFG.core.getProv(pID).isOccupied()) continue;
+                float s = CFG.core.getProv(pID).getRevRisk() * 2.0f + (1.0f - CFG.core.getProv(pID).getProviStability()) + (1.0f - CFG.core.getProv(pID).getHappi());
+                scores.put(pID, s);
+                provs.add(pID);
+            }
+            Collections.sort(provs, new Comparator<Integer>() {
+                @Override
+                public int compare(Integer a, Integer b) {
+                    return Float.compare(scores.get(b), scores.get(a));
+                }
+            });
+
+            if (decID == DEC_TAX_RELIEF) {
+                cd = 15;
+                float tax = CFG.core.getCiv(civID).getTaxationLvl();
+                if (tax > 1.0f) {
+                    CFG.core.getCiv(civID).setTaxationLvl(Math.max(0.85f, tax - 0.15f));
+                }
+                for (Integer pID : provs) {
+                    float h = CFG.core.getProv(pID).getHappi();
+                    float r = CFG.core.getProv(pID).getRevRisk();
+                    if (h < 0.85f) CFG.core.getProv(pID).setHappi(Math.min(1.0f, h + 0.10f));
+                    if (r > 0.0f) CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, r - 0.08f));
+                }
+            } else if (decID == DEC_INTEGRATION) {
+                cd = 20;
+                int limit = Math.min(15, provs.size());
+                for (int i = 0; i < limit; i++) {
+                    int pID = provs.get(i);
+                    float st = CFG.core.getProv(pID).getProviStability();
+                    float h = CFG.core.getProv(pID).getHappi();
+                    float r = CFG.core.getProv(pID).getRevRisk();
+                    CFG.core.getProv(pID).setProvinceStability(Math.min(1.0f, st + 0.06f));
+                    CFG.core.getProv(pID).setHappi(Math.min(1.0f, h + 0.07f));
+                    CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, r - 0.12f));
+                }
+            } else if (decID == DEC_PACIFICATION) {
+                cd = 12;
+                int limit = Math.min(12, provs.size());
+                for (int i = 0; i < limit; i++) {
+                    int pID = provs.get(i);
+                    float h = CFG.core.getProv(pID).getHappi();
+                    float r = CFG.core.getProv(pID).getRevRisk();
+                    CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, r - 0.25f));
+                    CFG.core.getProv(pID).setHappi(Math.max(0.20f, h - 0.04f));
+                }
+            } else if (decID == DEC_CONCESSIONS) {
+                cd = 25;
+                int count = 0;
+                for (Integer pID : provs) {
+                    if (count >= 15) break;
+                    boolean fCore = hasForeignCore(civID, pID);
+                    boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
+                    if (fCore || !hasCore || CFG.core.getProv(pID).getRevRisk() > 0.05f) {
+                        float h = CFG.core.getProv(pID).getHappi();
+                        float r = CFG.core.getProv(pID).getRevRisk();
+                        CFG.core.getProv(pID).setHappi(Math.min(1.0f, h + 0.14f));
+                        CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, r - 0.18f));
+                        provRebellionImmunityUntil.put(pID, GameCalendar.TURNID + 20);
+                        count++;
+                    }
+                }
+            }
+
+            decisionCooldownUntil.put(civID + "_" + decID, GameCalendar.TURNID + cd);
+            if (!silent) {
+                CFG.menus.updateInGameTopAll(civID);
+                CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
+            }
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Повертає короткий опис настрою та потенційного повстанця в провінції (для панелі стабільності).
+     */
+    public static String getProvinceUnrestInfo(int civID, int pID, boolean isUkr) {
+        try {
+            if (pID < 0 || CFG.core.getProv(pID) == null) return "";
+            float stab = CFG.core.getProv(pID).getProviStability();
+            float happi = CFG.core.getProv(pID).getHappi();
+            float rev = CFG.core.getProv(pID).getRevRisk();
+            boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
+
+            String rebelTarget = "";
+            if (CFG.core.getProv(pID).getCores() != null) {
+                int cSize = CFG.core.getProv(pID).getCores().getCivsSize();
+                for (int c = 0; c < cSize; c++) {
+                    int cID = CFG.core.getProv(pID).getCores().getCivID(c);
+                    if (cID > 0 && cID != civID && cID < CFG.core.getCivsSize() && CFG.core.getCiv(cID) != null) {
+                        rebelTarget = CFG.core.getCiv(cID).getCivName();
+                        break;
+                    }
+                }
+            }
+
+            List<String> reasons = new ArrayList<String>();
+            if (!rebelTarget.isEmpty()) {
+                reasons.add((isUkr ? "Опір: " : "Unrest: ") + rebelTarget);
+            }
+            if (stab < 0.90f) {
+                reasons.add(isUkr ? "Нестабільна (<90%)" : "Unstable (<90%)");
+            }
+            if (!hasCore) {
+                reasons.add(isUkr ? "Без ядра" : "Non-core");
+            }
+            if (happi < 0.55f) {
+                reasons.add(isUkr ? "Низьке щастя" : "Low happiness");
+            }
+            if (rev >= 0.45f) {
+                reasons.add(isUkr ? "Загроза бунту!" : "Revolt risk!");
+            }
+
+            Integer immune = provRebellionImmunityUntil.get(pID);
+            if (immune != null && GameCalendar.TURNID < immune) {
+                reasons.add((isUkr ? "Імунітет (" : "Immunity (") + (immune - GameCalendar.TURNID) + (isUkr ? " х.)" : " t.)"));
+            }
+
+            if (reasons.isEmpty()) {
+                return isUkr ? "Спокійна провінція" : "Calm province";
+            }
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < reasons.size(); i++) {
+                if (i > 0) sb.append(" | ");
+                sb.append(reasons.get(i));
+            }
+            return sb.toString();
+        } catch (Exception ignored) {
+            return "";
         }
     }
 }
