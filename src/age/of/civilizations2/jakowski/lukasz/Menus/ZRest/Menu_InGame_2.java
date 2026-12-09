@@ -5,8 +5,10 @@ package age.of.civilizations2.jakowski.lukasz.Menus.ZRest;
 
 import age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.Menu_AutoDevelop;
+import age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIGoalManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager;
+import com.badlogic.gdx.math.Matrix4;
 
 import age.of.civilizations2.jakowski.lukasz.Button.Button_Rank;
 import age.of.civilizations2.jakowski.lukasz.Button.Button_Speed;
@@ -1367,6 +1369,26 @@ extends Menu {
             }
         }
         oSB.setColor(Color.WHITE);
+        if (AIGoalManager.highlightedGoalCivID > 0 && CFG.core != null && CFG.map != null && CFG.map.getMpS() != null) {
+            try {
+                AIGoalManager.AIGoal hlGoal = AIGoalManager.getGoal(AIGoalManager.highlightedGoalCivID);
+                if (hlGoal != null && !hlGoal.targetProvIDs.isEmpty()) {
+                    float sc = CFG.map.getMpS().getCurrSc();
+                    Matrix4 prevMat = oSB.getTransformMatrix().cpy();
+                    oSB.setTransformMatrix(prevMat.cpy().scale(sc, sc, 1.0f));
+                    oSB.setColor(new Color(1.0f, 0.72f, 0.10f, 0.55f));
+                    for (int pID : hlGoal.targetProvIDs) {
+                        if (pID >= 0 && pID < CFG.core.getProvinSize() && CFG.core.getProv(pID) != null) {
+                            CFG.core.getProv(pID).drawProv_ActiveProv(oSB);
+                        }
+                    }
+                    oSB.setTransformMatrix(prevMat);
+                    oSB.setColor(Color.WHITE);
+                }
+            } catch (Exception ignored) {
+                oSB.setColor(Color.WHITE);
+            }
+        }
         super.draw(oSB, iTranslateX, iTranslateY, sliderMenuIsActive);
         if (Menu_InGame_ProvInfo.getUseSmallProvinceInfo()) {
             oSB.setColor(CFG.COLOR_BG_GAME_MENU_SHADOW);

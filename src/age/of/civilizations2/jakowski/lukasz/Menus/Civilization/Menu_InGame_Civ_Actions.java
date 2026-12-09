@@ -290,20 +290,21 @@ extends Menu {
                     public void actionElem(int iID) {
                         AIGoalManager.AIGoal g = AIGoalManager.getGoal(targetCivID);
                         if (g != null && !g.targetProvIDs.isEmpty()) {
-                            int idx = g.cycleCursor % g.targetProvIDs.size();
-                            g.cycleCursor++;
-                            int pID = g.targetProvIDs.get(idx);
-                            if (pID >= 0 && CFG.core.getProv(pID) != null) {
-                                CFG.map.getMpC().centerToProvID(pID);
-                                CFG.core.setActiveProvID(pID);
-                                String pName = CFG.core.getProv(pID).getName();
-                                int ownerID = CFG.core.getProv(pID).getCivId();
-                                String ownerName = (ownerID > 0 && ownerID < CFG.core.getCivsSize()) ? CFG.core.getCiv(ownerID).getCivName() : "";
-                                String msg = (isUkr ? "Ціль [" + (idx + 1) + "/" + g.targetProvIDs.size() + "]: " : "Target [" + (idx + 1) + "/" + g.targetProvIDs.size() + "]: ")
-                                        + pName + (ownerName.isEmpty() ? "" : (" (" + ownerName + ")"));
+                            boolean nowOn = AIGoalManager.toggleHighlight(targetCivID);
+                            if (nowOn) {
+                                int firstP = g.targetProvIDs.get(0);
+                                if (firstP >= 0 && CFG.core.getProv(firstP) != null) {
+                                    CFG.map.getMpC().centerToProvID(firstP);
+                                }
+                                String civName = CFG.core.getCiv(targetCivID).getCivName();
+                                String msg = isUkr
+                                        ? ("Підсвічено " + g.targetProvIDs.size() + " цільових пров. (" + civName + "). Натисніть ще раз, щоб сховати.")
+                                        : ("Highlighted " + g.targetProvIDs.size() + " target prov. (" + civName + "). Click again to hide.");
                                 CFG.toastM.addM(msg, CFG.COLOR_GOLD);
-                                CFG.toastM.setTimeInView(3500);
+                            } else {
+                                CFG.toastM.addM(isUkr ? "Підсвітку цілей вимкнено" : "Target highlight hidden", CFG.COLOR_POSITIVE);
                             }
+                            CFG.toastM.setTimeInView(3500);
                         } else {
                             String msg = (isUkr ? "Характер: " : "Personality: ") + AIGoalManager.getPersonalityName(g.personality, isUkr)
                                     + " | " + AIGoalManager.getGoalShortLabel(g, isUkr);

@@ -43,7 +43,17 @@ public class AIGoalManager {
     }
 
     private static final Map<Integer, AIGoal> civGoals = new ConcurrentHashMap<Integer, AIGoal>();
-    private static int lastGlobalWarActionTurn = -10;
+    private static final Map<Integer, Integer> lastWarTurnByCiv = new ConcurrentHashMap<Integer, Integer>();
+    public static int highlightedGoalCivID = -1;
+
+    public static boolean toggleHighlight(int civID) {
+        if (highlightedGoalCivID == civID) {
+            highlightedGoalCivID = -1;
+            return false;
+        }
+        highlightedGoalCivID = civID;
+        return true;
+    }
 
     public static AIGoal getGoal(int civID) {
         AIGoal g = civGoals.get(civID);
@@ -56,7 +66,7 @@ public class AIGoalManager {
     public static void updateTurn() {
         try {
             if (CFG.core == null) return;
-            if (GameCalendar.TURNID % 5 != 2) return;
+            if (GameCalendar.TURNID % 3 != 1) return;
 
             int playerCivID = -1;
             try {
@@ -251,7 +261,9 @@ public class AIGoalManager {
             if (CFG.core.getCiv(civID).isAtWarC()) return;
 
             if (goal.goalType == GoalType.BUILD_ALLIANCE && CFG.core.getCiv(civID).getAlliance() <= 0) {
-                // Шукає дружнього сусіда для оборонного пакту / альянсу
+                // Шукає дружнього сусіда, активно покращує стосунки й пропонує альянс
+                int bestNeighbor = -1;
+                float bestRel = -999.0f;
                 int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
                 for (int i = 0; i < numProvs; i++) {
                     int pID = CFG.core.getCiv(civID).getProvID(i);
@@ -262,61 +274,81 @@ public class AIGoalManager {
                         int nCiv = CFG.core.getProv(nID).getCivId();
                         if (nCiv > 0 && nCiv != civID && nCiv < CFG.core.getCivsSize()
                                 && !CFG.core.getCiv(nCiv).getIsPlayer()
-                                && CFG.core.getCiv(nCiv).getPuppetOfCiv() == nCiv
-                                && CFG.core.getCiv(civID).getRelationD(nCiv) >= 35.0f
-                                && CFG.core.getCiv(civID).getDiploPoints() >= 15) {
-                            GameManager.sendAllianceProposal(civID, nCiv);
-                            return;
+                                && CFG.core.getCiv(nCiv).getPuppetOfCiv() == nCiv) {
+                            float rel = CFG.core.getCiv(civID).getRelationD(nCiv);
+                            if (rel > bestRel && rel > -20.0f) {
+                                bestRel = rel;
+                                bestNeighbor = nCiv;
+                            }
                         }
+                    }
+                }
+                if (bestNeighbor > 0) {
+                    if (bestRel < 35.0f) {
+                        CFG.core.getCiv(civID).setRelationD(bestNeighbor, Math.min(100.0f, bestRel + 6.0f));
+                        CFG.core.getCiv(bestNeighbor).setRelationD(civID, Math.min(100.0f, CFG.core.getCiv(bestNeighbor).getRelationD(civID) + 6.0f));
+                    } else if (CFG.core.getCiv(civID).getDiploPoints() >= 10) {
+                        GameManager.sendAllianceProposal(civID, bestNeighbor);
                     }
                 }
             } else if (goal.goalType == GoalType.FORM_CIVILIZATION || goal.goalType == GoalType.CONQUER_CLAIMS) {
                 if (goal.targetProvIDs.isEmpty()) return;
-                // Знаходимо першу ще не нашу цільову провінцію
-                int targetProv = -1;
+                // Знаходимо найближчу/першу ще не нашу цільову провінцію
                 int targetOwner = -1;
                 for (int pID : goal.targetProvIDs) {
                     if (pID >= 0 && CFG.core.getProv(pID) != null) {
                         int o = CFG.core.getProv(pID).getCivId();
                         if (o > 0 && o != civID && CFG.core.getCiv(o).getPuppetOfCiv() != civID) {
-                            targetProv = pID;
                             targetOwner = o;
                             break;
                         }
                     }
                 }
                 if (targetOwner <= 0 || targetOwner >= CFG.core.getCivsSize()) return;
-                if (CFG.core.getCivsInAlliance(civID, targetOwner) || CFG.core.getCivTruce(civID, targetOwner) > 0) return;
+                if (CFG.core.getCivsInAlliance(civID, targetOwner)) return;
 
-                // Якщо ціль слабка і дружня — спроба мирної васалізації
                 long myEco = CFG.core.getCiv(civID).countEco_WithoutOccupied();
                 long theirEco = Math.max(1L, CFG.core.getCiv(targetOwner).countEco_WithoutOccupied());
                 float rel = CFG.core.getCiv(targetOwner).getRelationD(civID);
+
+                // Якщо ціль набагато слабша і не ворожа — зближуємося для мирної васалізації
                 if (!CFG.core.getCiv(targetOwner).getIsPlayer()
                         && CFG.core.getCiv(targetOwner).getPuppetOfCiv() == targetOwner
-                        && rel >= 50.0f && myEco >= theirEco * 4L
-                        && CFG.core.getCiv(civID).getDiploPoints() >= 15) {
-                    GameManager.sendOfferVassalizationProposal(civID, targetOwner, 0);
+                        && myEco >= theirEco * 3.5 && rel >= 20.0f) {
+                    if (rel < 52.0f) {
+                        CFG.core.getCiv(targetOwner).setRelationD(civID, Math.min(100.0f, rel + 6.0f));
+                        CFG.core.getCiv(civID).setRelationD(targetOwner, Math.min(100.0f, CFG.core.getCiv(civID).getRelationD(targetOwner) + 6.0f));
+                    } else if (CFG.core.getCiv(civID).getDiploPoints() >= 10) {
+                        GameManager.sendOfferVassalizationProposal(civID, targetOwner, 0);
+                    }
                     return;
                 }
 
-                // Якщо ціль слабша по армії та не має перемир'я (і не частіше 1 разу на 15 ходів глобально)
-                if (GameCalendar.TURNID - lastGlobalWarActionTurn >= 15
-                        && GameCalendar.TURNID > CFG.WAR_CANT_BE_DECLARED_IN_FIRST_X_TURNS
-                        && CFG.core.getCiv(civID).getNumberOfUnits() >= Math.max(1200, CFG.core.getCiv(targetOwner).getNumberOfUnits() * 1.35f)
-                        && rel < 15.0f
-                        && CFG.oR.nextInt(100) < 20) {
-                    lastGlobalWarActionTurn = GameCalendar.TURNID;
+                // Інакше готуємося до силового повернення земель: погіршуємо стосунки й оголошуємо війну, коли готові
+                if (rel > -25.0f) {
+                    CFG.core.getCiv(civID).setRelationD(targetOwner, Math.max(-100.0f, rel - 8.0f));
+                    CFG.core.getCiv(targetOwner).setRelationD(civID, Math.max(-100.0f, CFG.core.getCiv(targetOwner).getRelationD(civID) - 8.0f));
+                }
+
+                if (CFG.core.getCivTruce(civID, targetOwner) > 0) return;
+                Integer lastWar = lastWarTurnByCiv.get(civID);
+                if (lastWar != null && (GameCalendar.TURNID - lastWar) < 20) return;
+
+                if (GameCalendar.TURNID > CFG.WAR_CANT_BE_DECLARED_IN_FIRST_X_TURNS
+                        && CFG.core.getCiv(civID).getNumberOfUnits() >= Math.max(1000, CFG.core.getCiv(targetOwner).getNumberOfUnits() * 1.15f)
+                        && rel <= 0.0f
+                        && CFG.oR.nextInt(100) < 35) {
+                    lastWarTurnByCiv.put(civID, GameCalendar.TURNID);
                     CFG.core.declareWar(civID, targetOwner, false);
                 }
             } else if (goal.goalType == GoalType.DEVELOP_ECONOMY) {
                 long gold = CFG.core.getCiv(civID).getGold();
-                if (gold >= 1500L) {
+                if (gold >= 800L) {
                     int capProv = CFG.core.getCiv(civID).getCapitalProvID();
                     if (capProv >= 0 && CFG.core.getProv(capProv) != null && CFG.core.getProv(capProv).getCivId() == civID) {
                         int maxG = GameManager.invest_MaxEconomy_Gold(capProv, civID);
                         int toInvest = (int)Math.min((long)maxG, gold / 3L);
-                        if (toInvest >= 150) {
+                        if (toInvest >= 100) {
                             GameManager.invest(capProv, civID, toInvest);
                         }
                     }

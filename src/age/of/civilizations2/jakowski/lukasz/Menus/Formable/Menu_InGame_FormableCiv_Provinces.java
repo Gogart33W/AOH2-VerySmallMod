@@ -223,6 +223,37 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
         this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, menuElements);
         this.updateLang();
         this.loadFlag(formTag);
+        this.refreshMapShaderWithVassals(playerCivID);
+    }
+
+    private void refreshMapShaderWithVassals(int playerCivID) {
+        java.util.Map<Integer, Integer> tempSaved = new java.util.HashMap<Integer, Integer>();
+        try {
+            if (CFG.formableCivs_GameData == null || CFG.core == null) return;
+            int size = CFG.formableCivs_GameData.getProvincesSize();
+            for (int i = 0; i < size; i++) {
+                int pID = CFG.formableCivs_GameData.getProvinceID(i);
+                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                if (CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+                int owner = CFG.core.getProv(pID).getCivId();
+                if (owner != playerCivID && owner > 0 && owner < CFG.core.getCivsSize()
+                        && CFG.core.getCiv(owner).getPuppetOfCiv() == playerCivID) {
+                    tempSaved.put(pID, owner);
+                    CFG.core.getProv(pID).setCivId(playerCivID, false);
+                }
+            }
+            if (!tempSaved.isEmpty() && CFG.map != null && CFG.map.getMpB() != null) {
+                CFG.map.getMpB().updateWorldMap_Shaders();
+            }
+        } catch (Exception ignored) {
+        } finally {
+            for (java.util.Map.Entry<Integer, Integer> entry : tempSaved.entrySet()) {
+                try {
+                    CFG.core.getProv(entry.getKey()).setCivId(entry.getValue(), false);
+                } catch (Exception ignored) {
+                }
+            }
+        }
     }
 
     @Override
