@@ -32,6 +32,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class EmpireStabilityManager {
     private static final Map<Integer, Integer> startingBaselineCap = new ConcurrentHashMap<Integer, Integer>();
     private static final Map<Integer, Integer> startingBaselineDynCap = new ConcurrentHashMap<Integer, Integer>();
+    private static final Map<Integer, Integer> provRebellionImmunityUntil = new ConcurrentHashMap<Integer, Integer>();
+    private static final Map<Integer, Integer> lastKnownProvOwner = new ConcurrentHashMap<Integer, Integer>();
     private static String loadedBaselineKey = "";
 
     public static class EmpireStats {
@@ -178,6 +180,15 @@ public class EmpireStabilityManager {
             if (pID < 0 || CFG.core.getProv(pID) == null) continue;
             if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
             if (CFG.core.getProv(pID).isOccupied()) continue;
+
+            // Імунітет 50 ходів після повстання: ризик бунту лишається 0
+            Integer immuneUntil = provRebellionImmunityUntil.get(pID);
+            if (immuneUntil != null && GameCalendar.TURNID < immuneUntil) {
+                if (CFG.core.getProv(pID).getRevRisk() > 0.0f) {
+                    CFG.core.getProv(pID).setRevRisk(0.0f);
+                }
+                continue;
+            }
 
             boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
             float stab = CFG.core.getProv(pID).getProviStability();
@@ -474,6 +485,30 @@ public class EmpireStabilityManager {
             }
 
             int civsSize = CFG.core.getCivsSize();
+            // Відстежуємо провінції, де щойно відбулося повстання (зміна власника на нову/повстанську державу),
+            // скидаємо там revRisk у 0 і видаємо 50 ходів імунітету від повторного бунту
+            int provsSize = CFG.core.getProvinSize();
+            for (int pID = 0; pID < provsSize; pID++) {
+                if (CFG.core.getProv(pID) == null || CFG.core.getProv(pID).getSeaProv()) continue;
+                int curOwner = CFG.core.getProv(pID).getCivId();
+                Integer prevOwner = lastKnownProvOwner.get(pID);
+                if (prevOwner != null && prevOwner.intValue() != curOwner && curOwner > 0) {
+                    boolean isRebelOwner = false;
+                    try {
+                        isRebelOwner = CFG.ideologiesMgr.getIdeologyID(CFG.core.getCiv(curOwner).getIdeology()).REVOLUTIONARY;
+                    } catch (Exception ignored) {
+                    }
+                    if (isRebelOwner || CFG.core.getProv(pID).getRevRisk() >= 0.25f) {
+                        provRebellionImmunityUntil.put(pID, GameCalendar.TURNID + 50);
+                        CFG.core.getProv(pID).setRevRisk(0.0f);
+                        if (CFG.core.getProv(pID).getHappi() < 0.72f) {
+                            CFG.core.getProv(pID).setHappi(0.72f);
+                        }
+                    }
+                }
+                lastKnownProvOwner.put(pID, curOwner);
+            }
+
             for (int civID = 1; civID < civsSize; civID++) {
                 if (CFG.core.getCiv(civID) == null) continue;
                 int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
@@ -487,22 +522,6 @@ public class EmpireStabilityManager {
     }
 
     private static void processCivilization(final int civID, final int numProvs, boolean isPlayer) {
-        // Невеликі держави (<= 5 пров.) та активні повстанці не страждають від перенапруження — це прибирає рекурсію повстань
-        boolean isRebelIdeology = false;
-        try {
-            isRebelIdeology = CFG.ideologiesMgr.getIdeologyID(CFG.core.getCiv(civID).getIdeology()).REVOLUTIONARY;
-        } catch (Exception ignored) {
-        }
-        if (isRebelIdeology || numProvs <= 5) {
-            for (int i = 0; i < numProvs; i++) {
-                int pID = CFG.core.getCiv(civID).getProvID(i);
-                if (pID >= 0 && CFG.core.getProv(pID) != null && CFG.core.getProv(pID).getRevRisk() > 0.0f) {
-                    CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, CFG.core.getProv(pID).getRevRisk() - 0.025f));
-                }
-            }
-            return;
-        }
-
         int capacity = getGovernanceCapacity(civID);
         double totalGovLoad = 0.0;
         long totalPop = 0L;
@@ -553,6 +572,15 @@ public class EmpireStabilityManager {
             if (pID < 0 || CFG.core.getProv(pID) == null) continue;
             if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
             if (CFG.core.getProv(pID).isOccupied()) continue;
+
+            // Імунітет 50 ходів після повстання: ризик бунту лишається 0
+            Integer immuneUntil = provRebellionImmunityUntil.get(pID);
+            if (immuneUntil != null && GameCalendar.TURNID < immuneUntil) {
+                if (CFG.core.getProv(pID).getRevRisk() > 0.0f) {
+                    CFG.core.getProv(pID).setRevRisk(0.0f);
+                }
+                continue;
+            }
 
             float stab = CFG.core.getProv(pID).getProviStability();
             float happi = CFG.core.getProv(pID).getHappi();
