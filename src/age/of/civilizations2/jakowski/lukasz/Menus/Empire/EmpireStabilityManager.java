@@ -103,7 +103,7 @@ public class EmpireStabilityManager {
                 }
             } catch (Exception ignored) {
             }
-            cachedScenarioKey = "empire_baseline_p" + provsSize + "_y" + startYear + ".cfg";
+            cachedScenarioKey = "empire_baseline_v2_p" + provsSize + "_y" + startYear + ".cfg";
             return cachedScenarioKey;
         } catch (Exception ignored) {
             return "empire_baseline_default.cfg";
@@ -235,11 +235,11 @@ public class EmpireStabilityManager {
         float tech = Math.max(0.0f, CFG.core.getCiv(civID).getTechLevel());
         float dev = Math.max(0.0f, CFG.core.getCiv(civID).fAverageDevelopment);
 
-        double rawEcoCap = Math.sqrt((double)Math.max(1L, effectiveEco)) * 0.16;
-        float adminEff = 0.70f + tech * 0.50f + dev * 0.40f;
+        double rawEcoCap = Math.sqrt((double)Math.max(1L, effectiveEco)) * 0.25;
+        float adminEff = 0.70f + tech * 0.65f + dev * 0.55f;
 
         double ecoPerPop = (double)totalEco / (double)pop;
-        float prosperityMult = Math.max(0.75f, Math.min(1.25f, 0.85f + (float)ecoPerPop * 1.5f));
+        float prosperityMult = Math.max(0.95f, Math.min(1.15f, 0.95f + (float)ecoPerPop * 0.6f));
 
         return Math.max(3, (int)Math.round(rawEcoCap * adminEff * prosperityMult));
     }
