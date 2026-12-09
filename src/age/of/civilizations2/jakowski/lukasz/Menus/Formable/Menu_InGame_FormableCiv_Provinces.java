@@ -19,6 +19,9 @@ import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type_Text;
 import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type_Text_Big;
 import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_v2;
 import age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager;
+import age.of.civilizations2.jakowski.lukasz.Province;
+import age.of.civilizations2.jakowski.lukasz.Render;
+import age.of.civilizations2.jakowski.lukasz.RenderProvince;
 import age.of.civilizations2.jakowski.lukasz.Renderer;
 import age.of.civilizations2.jakowski.lukasz.Touch;
 import age.of.civilizations2.jakowski.lukasz.View;
@@ -36,10 +39,12 @@ import java.util.List;
  */
 public class Menu_InGame_FormableCiv_Provinces extends Menu {
     public static Image lFlag = null;
+    private final int cachedPlayerCivID;
 
     public Menu_InGame_FormableCiv_Provinces() {
         List<MenuElemUI> menuElements = new ArrayList<MenuElemUI>();
         final int playerCivID = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+        this.cachedPlayerCivID = playerCivID;
         final String formTag = CFG.formableCivs_GameData.getFormableCivTag();
         boolean canFormNow = VassalManager.canFormCivWithVassals(playerCivID, formTag, false);
 
@@ -223,36 +228,63 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
         this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, menuElements);
         this.updateLang();
         this.loadFlag(formTag);
-        this.refreshMapShaderWithVassals(playerCivID);
+        this.ensureVassalMapOverlay(playerCivID);
     }
 
-    private void refreshMapShaderWithVassals(int playerCivID) {
-        java.util.Map<Integer, Integer> tempSaved = new java.util.HashMap<Integer, Integer>();
+    private void ensureVassalMapOverlay(final int pCivID) {
+        try {
+            java.lang.reflect.Field f = Render.class.getDeclaredField("oRenderer");
+            f.setAccessible(true);
+            final Object orig = f.get(null);
+            if (orig == null || java.lang.reflect.Proxy.isProxyClass(orig.getClass())) {
+                return;
+            }
+            Class<?> rendererIface = Class.forName("age.of.civilizations2.jakowski.lukasz.Render$Renderer");
+            Object proxy = java.lang.reflect.Proxy.newProxyInstance(
+                    rendererIface.getClassLoader(),
+                    new Class<?>[] { rendererIface },
+                    new java.lang.reflect.InvocationHandler() {
+                        @Override
+                        public Object invoke(Object p, java.lang.reflect.Method method, Object[] args) throws Throwable {
+                            Object res = method.invoke(orig, args);
+                            if ("drawRenderer".equals(method.getName()) && args != null && args.length == 1 && args[0] instanceof SpriteBatch) {
+                                drawVassalProvincesGreen((SpriteBatch) args[0], pCivID);
+                            }
+                            return res;
+                        }
+                    }
+            );
+            f.set(null, proxy);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void drawVassalProvincesGreen(SpriteBatch oSB, int pCivID) {
         try {
             if (CFG.formableCivs_GameData == null || CFG.core == null) return;
+            float alpha = CFG.settingsGD.PROV_ALPHA / 255.0f * 0.85f;
+            oSB.setColor(new Color(0.18f, 0.72f, 0.28f, alpha));
             int size = CFG.formableCivs_GameData.getProvincesSize();
+            boolean checkFog = (CFG.FOG_OF_WAR == 2);
+            boolean drewAny = false;
             for (int i = 0; i < size; i++) {
                 int pID = CFG.formableCivs_GameData.getProvinceID(i);
-                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
-                if (CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
-                int owner = CFG.core.getProv(pID).getCivId();
-                if (owner != playerCivID && owner > 0 && owner < CFG.core.getCivsSize()
-                        && CFG.core.getCiv(owner).getPuppetOfCiv() == playerCivID) {
-                    tempSaved.put(pID, owner);
-                    CFG.core.getProv(pID).setCivId(playerCivID, false);
+                if (pID < 0) continue;
+                Province prov = CFG.core.getProv(pID);
+                if (prov == null || prov.getWastelandLvl() >= 0) continue;
+                if (checkFog && !CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getMetProv(pID)) continue;
+                int owner = prov.getCivId();
+                if (owner != pCivID && owner > 0 && owner < CFG.core.getCivsSize()
+                        && CFG.core.getCiv(owner).getPuppetOfCiv() == pCivID) {
+                    prov.drawLandProv(oSB);
+                    drewAny = true;
                 }
             }
-            if (!tempSaved.isEmpty() && CFG.map != null && CFG.map.getMpB() != null) {
-                CFG.map.getMpB().updateWorldMap_Shaders();
+            if (drewAny) {
+                RenderProvince.drawProvincesBorder_NextPlayer(oSB);
             }
-        } catch (Exception ignored) {
-        } finally {
-            for (java.util.Map.Entry<Integer, Integer> entry : tempSaved.entrySet()) {
-                try {
-                    CFG.core.getProv(entry.getKey()).setCivId(entry.getValue(), false);
-                } catch (Exception ignored) {
-                }
-            }
+            oSB.setColor(Color.WHITE);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -263,6 +295,7 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
 
     @Override
     public void draw(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean sliderMenuIsActive) {
+        this.ensureVassalMapOverlay(this.cachedPlayerCivID);
         oSB.setColor(new Color(0.0f, 0.0f, 0.0f, 0.45f));
         IMGManager.getIMG(Images.gradient).draw(oSB, iTranslateX, -IMGManager.getIMG(Images.gradient).getHeight() + iTranslateY, CFG.GAMEWIDTH, CFG.BUTTON_H / 2 + CFG.PADD);
         oSB.setColor(Color.WHITE);

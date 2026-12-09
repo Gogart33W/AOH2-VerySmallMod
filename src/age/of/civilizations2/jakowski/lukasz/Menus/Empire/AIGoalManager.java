@@ -44,6 +44,7 @@ public class AIGoalManager {
 
     private static final Map<Integer, AIGoal> civGoals = new ConcurrentHashMap<Integer, AIGoal>();
     private static final Map<Integer, Integer> lastWarTurnByCiv = new ConcurrentHashMap<Integer, Integer>();
+    private static final Map<String, Integer> warBackoffUntil = new ConcurrentHashMap<String, Integer>();
     public static int highlightedGoalCivID = -1;
 
     public static boolean toggleHighlight(int civID) {
@@ -83,6 +84,10 @@ public class AIGoalManager {
                     civGoals.remove(civID);
                     continue;
                 }
+
+                // Якщо держава щойно воювала і має перемир'я з кимось — фіксуємо 80-ходовий період охолодження,
+                // щоб не лізти в ту саму війну 20 разів по колу одразу після перемир'я
+                recordRecentTruceBackoffs(civID);
 
                 AIGoal goal = civGoals.get(civID);
                 if (goal == null || (GameCalendar.TURNID - goal.lastUpdatedTurn) >= 25) {
@@ -184,12 +189,28 @@ public class AIGoalManager {
                     }
 
                     if (bestTag != null && bestMissing != null) {
-                        goal.goalType = GoalType.FORM_CIVILIZATION;
-                        goal.formTargetTag = bestTag;
-                        goal.formTargetName = CFG.lang.getCiv(bestTag);
-                        goal.targetProvIDs = bestMissing;
-                        civGoals.put(civID, goal);
-                        return goal;
+                        // Перевіряємо, чи має держава реальні сили проти хоча б одного власника потрібних земель
+                        long myPower = getTotalBlocPower(civID);
+                        boolean anyRealisticTarget = false;
+                        for (int pID : bestMissing) {
+                            if (pID >= 0 && CFG.core.getProv(pID) != null) {
+                                int o = CFG.core.getProv(pID).getCivId();
+                                if (o > 0 && o != civID && o < CFG.core.getCivsSize()) {
+                                    if (getTotalBlocPower(o) <= (long)(myPower * 1.15)) {
+                                        anyRealisticTarget = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if (anyRealisticTarget) {
+                            goal.goalType = GoalType.FORM_CIVILIZATION;
+                            goal.formTargetTag = bestTag;
+                            goal.formTargetName = CFG.lang.getCiv(bestTag);
+                            goal.targetProvIDs = bestMissing;
+                            civGoals.put(civID, goal);
+                            return goal;
+                        }
                     }
                 } finally {
                     CFG.formableCivs_GameData = prevData;
@@ -227,7 +248,7 @@ public class AIGoalManager {
         List<Integer> targets = new ArrayList<Integer>();
         try {
             int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
-            int myArmy = CFG.core.getCiv(civID).getNumberOfUnits();
+            long myPower = getTotalBlocPower(civID);
             for (int i = 0; i < numProvs && targets.size() < maxCount; i++) {
                 int pID = CFG.core.getCiv(civID).getProvID(i);
                 if (pID < 0 || CFG.core.getProv(pID) == null) continue;
@@ -242,9 +263,12 @@ public class AIGoalManager {
                     if (CFG.core.getCivsInAlliance(civID, owner)) continue;
                     if (CFG.core.getCiv(civID).getRelationD(owner) >= 35.0f) continue;
 
-                    // Не ставимо за мету значно сильнішого сусіда
-                    int theirArmy = CFG.core.getCiv(owner).getNumberOfUnits();
-                    if (theirArmy > Math.max(1500, myArmy * 1.4f)) continue;
+                    Integer backoff = warBackoffUntil.get(civID + "_" + owner);
+                    if (backoff != null && GameCalendar.TURNID < backoff) continue;
+
+                    // Не ставимо за мету значно сильнішого сусіда (враховуючи васалів, союзників та економіку)
+                    long theirPower = getTotalBlocPower(owner);
+                    if ((double)theirPower > (double)myPower * 1.15) continue;
 
                     if (!targets.contains(nID)) {
                         targets.add(nID);
@@ -324,7 +348,21 @@ public class AIGoalManager {
                     return;
                 }
 
-                // Інакше готуємося до силового повернення земель: погіршуємо стосунки й оголошуємо війну, коли готові
+                // Інакше готуємося до силового повернення земель: спершу реально оцінюємо сили обох блоків (з васалами та союзниками!)
+                long myPower = getTotalBlocPower(civID);
+                long theirPower = getTotalBlocPower(targetOwner);
+                if ((double)theirPower > (double)myPower * 0.85) {
+                    // Ціль занадто сильна (разом із васалами й альянсом) — ШІ не лізе в самогубну війну
+                    goal.goalType = (goal.personality == Personality.ALLIANCE_BUILDER) ? GoalType.BUILD_ALLIANCE : GoalType.DEVELOP_ECONOMY;
+                    goal.targetProvIDs.clear();
+                    return;
+                }
+
+                Integer backoffUntil = warBackoffUntil.get(civID + "_" + targetOwner);
+                if (backoffUntil != null && GameCalendar.TURNID < backoffUntil) {
+                    return;
+                }
+
                 if (rel > -25.0f) {
                     CFG.core.getCiv(civID).setRelationD(targetOwner, Math.max(-100.0f, rel - 8.0f));
                     CFG.core.getCiv(targetOwner).setRelationD(civID, Math.max(-100.0f, CFG.core.getCiv(targetOwner).getRelationD(civID) - 8.0f));
@@ -332,13 +370,15 @@ public class AIGoalManager {
 
                 if (CFG.core.getCivTruce(civID, targetOwner) > 0) return;
                 Integer lastWar = lastWarTurnByCiv.get(civID);
-                if (lastWar != null && (GameCalendar.TURNID - lastWar) < 20) return;
+                if (lastWar != null && (GameCalendar.TURNID - lastWar) < 35) return;
 
                 if (GameCalendar.TURNID > CFG.WAR_CANT_BE_DECLARED_IN_FIRST_X_TURNS
-                        && CFG.core.getCiv(civID).getNumberOfUnits() >= Math.max(1000, CFG.core.getCiv(targetOwner).getNumberOfUnits() * 1.15f)
+                        && (double)myPower >= (double)theirPower * 1.35
+                        && CFG.core.getCiv(civID).getNumberOfUnits() >= Math.max(1200, (int)(CFG.core.getCiv(targetOwner).getNumberOfUnits() * 1.25f))
                         && rel <= 0.0f
-                        && CFG.oR.nextInt(100) < 35) {
+                        && CFG.oR.nextInt(100) < 30) {
                     lastWarTurnByCiv.put(civID, GameCalendar.TURNID);
+                    warBackoffUntil.put(civID + "_" + targetOwner, GameCalendar.TURNID + 80);
                     CFG.core.declareWar(civID, targetOwner, false);
                 }
             } else if (goal.goalType == GoalType.DEVELOP_ECONOMY) {
@@ -378,6 +418,69 @@ public class AIGoalManager {
                 return isUkr ? "Оборонний альянс" : "Defensive Alliance";
             default:
                 return isUkr ? "Економіка й мир" : "Economy & Peace";
+        }
+    }
+
+    private static long getTotalBlocPower(int civID) {
+        long power = 0L;
+        try {
+            if (civID <= 0 || civID >= CFG.core.getCivsSize()) return 1L;
+            int rootID = civID;
+            int lord = CFG.core.getCiv(civID).getPuppetOfCiv();
+            if (lord > 0 && lord < CFG.core.getCivsSize() && CFG.core.getCiv(lord).getNumOfProvs() > 0) {
+                rootID = lord;
+            }
+
+            java.util.HashSet<Integer> bloc = new java.util.HashSet<Integer>();
+            bloc.add(civID);
+            bloc.add(rootID);
+
+            int totalCivs = CFG.core.getCivsSize();
+            for (int c = 1; c < totalCivs; c++) {
+                if (CFG.core.getCiv(c).getNumOfProvs() <= 0) continue;
+                if (CFG.core.getCiv(c).getPuppetOfCiv() == rootID) {
+                    bloc.add(c);
+                }
+            }
+
+            int allianceID = CFG.core.getCiv(rootID).getAlliance();
+            if (allianceID > 0 && CFG.core.getAlliance(allianceID) != null) {
+                int aSize = CFG.core.getAlliance(allianceID).getCivilizationsSize();
+                for (int i = 0; i < aSize; i++) {
+                    int ally = CFG.core.getAlliance(allianceID).getCivilization(i);
+                    if (ally > 0 && ally < totalCivs && CFG.core.getCiv(ally).getNumOfProvs() > 0) {
+                        bloc.add(ally);
+                    }
+                }
+            }
+
+            for (Integer m : bloc) {
+                if (m <= 0 || m >= totalCivs) continue;
+                if (CFG.core.getCiv(m).getNumOfProvs() <= 0) continue;
+                power += Math.max(0L, (long)CFG.core.getCiv(m).getNumberOfUnits());
+                power += Math.max(0L, (long)CFG.core.getCiv(m).countEco_WithoutOccupied() / 60L);
+            }
+        } catch (Exception ignored) {
+        }
+        return Math.max(1L, power);
+    }
+
+    private static void recordRecentTruceBackoffs(int civID) {
+        try {
+            int totalCivs = CFG.core.getCivsSize();
+            for (int o = 1; o < totalCivs; o++) {
+                if (o == civID) continue;
+                if (CFG.core.getCiv(o).getNumOfProvs() <= 0) continue;
+                if (CFG.core.getCivTruce(civID, o) > 0) {
+                    String key = civID + "_" + o;
+                    Integer existing = warBackoffUntil.get(key);
+                    int minUntil = GameCalendar.TURNID + 80;
+                    if (existing == null || existing < GameCalendar.TURNID + 60) {
+                        warBackoffUntil.put(key, minUntil);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
         }
     }
 }
