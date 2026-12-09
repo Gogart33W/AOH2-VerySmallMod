@@ -426,7 +426,9 @@ extends Menu {
                     }
 
                     public boolean getIsClickable() {
-                        return super.getIsClickable() && GameCalendar.TURNID > CFG.WAR_CANT_BE_DECLARED_IN_FIRST_X_TURNS && CFG.core.getCivTruce(CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId(), CFG.getActiveCivInfoId()) == 0;
+                        int p = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+                        int t = CFG.getActiveCivInfoId();
+                        return super.getIsClickable() && !CFG.core.getCivsInAlliance(p, t) && !CFG.core.getCivsAreAllied(p, t) && GameCalendar.TURNID > CFG.WAR_CANT_BE_DECLARED_IN_FIRST_X_TURNS && CFG.core.getCivTruce(p, t) == 0;
                     }
 
                     public int getSFXElem() {
@@ -451,7 +453,9 @@ extends Menu {
                     }
 
                     public boolean getIsClickable() {
-                        return super.getIsClickable() && GameCalendar.TURNID > CFG.WAR_CANT_BE_DECLARED_IN_FIRST_X_TURNS && CFG.core.getCivTruce(CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId(), CFG.getActiveCivInfoId()) == 0;
+                        int p = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+                        int t = CFG.getActiveCivInfoId();
+                        return super.getIsClickable() && !CFG.core.getCivsInAlliance(p, t) && !CFG.core.getCivsAreAllied(p, t) && GameCalendar.TURNID > CFG.WAR_CANT_BE_DECLARED_IN_FIRST_X_TURNS && CFG.core.getCivTruce(p, t) == 0;
                     }
 
                     public int getSFXElem() {
@@ -541,7 +545,9 @@ extends Menu {
                     }
 
                     public boolean getIsClickable() {
-                        return super.getIsClickable() && GameCalendar.TURNID > CFG.WAR_CANT_BE_DECLARED_IN_FIRST_X_TURNS && CFG.core.getCivTruce(CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId(), CFG.getActiveCivInfoId()) == 0;
+                        int p = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+                        int t = CFG.getActiveCivInfoId();
+                        return super.getIsClickable() && !CFG.core.getCivsInAlliance(p, t) && !CFG.core.getCivsAreAllied(p, t) && GameCalendar.TURNID > CFG.WAR_CANT_BE_DECLARED_IN_FIRST_X_TURNS && CFG.core.getCivTruce(p, t) == 0;
                     }
 
                     public int getSFXElem() {

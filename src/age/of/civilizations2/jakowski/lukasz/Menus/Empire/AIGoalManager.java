@@ -305,7 +305,7 @@ public class AIGoalManager {
                     }
                 }
                 if (targetOwner <= 0 || targetOwner >= CFG.core.getCivsSize()) return;
-                if (CFG.core.getCivsInAlliance(civID, targetOwner)) return;
+                if (CFG.core.getCivsInAlliance(civID, targetOwner) || CFG.core.getCivsAreAllied(civID, targetOwner)) return;
 
                 long myEco = CFG.core.getCiv(civID).countEco_WithoutOccupied();
                 long theirEco = Math.max(1L, CFG.core.getCiv(targetOwner).countEco_WithoutOccupied());

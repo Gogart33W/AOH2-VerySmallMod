@@ -113,8 +113,43 @@ public class VassalManager {
             if (GameCalendar.TURNID >= 12 && GameCalendar.TURNID % 8 == 3) {
                 checkVoluntaryVassalOffers();
             }
+
+            // Гарантія: союзники по альянсу не можуть воювати одне з одним за жодних обставин
+            enforceAlliancePeace();
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
+        }
+    }
+
+    /**
+     * Забороняє війни між союзниками: якщо двоє учасників одного альянсу опинилися у війні,
+     * миттєво відновлюється білий мир і нормалізуються стосунки.
+     */
+    private static void enforceAlliancePeace() {
+        try {
+            if (CFG.core == null) return;
+            int allSize = CFG.core.getAlliancesSize();
+            for (int a = 1; a < allSize; a++) {
+                Alliance al = CFG.core.getAlliance(a);
+                if (al == null || al.getCivilizationsSize() < 2) continue;
+                int mSize = al.getCivilizationsSize();
+                for (int i = 0; i < mSize; i++) {
+                    int c1 = al.getCivilization(i);
+                    if (c1 <= 0 || c1 >= CFG.core.getCivsSize()) continue;
+                    for (int j = i + 1; j < mSize; j++) {
+                        int c2 = al.getCivilization(j);
+                        if (c2 <= 0 || c2 >= CFG.core.getCivsSize()) continue;
+                        if (CFG.core.getCivsAtWar(c1, c2)) {
+                            CFG.core.whitePeace(c1, c2);
+                            if (CFG.core.getCiv(c1).getRelationD(c2) < 25.0f) {
+                                CFG.core.getCiv(c1).setRelationD(c2, 25.0f);
+                                CFG.core.getCiv(c2).setRelationD(c1, 25.0f);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
         }
     }
 

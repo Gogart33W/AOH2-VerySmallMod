@@ -67,10 +67,14 @@ public class EmpireStabilityManager {
             }
             if (GameValues.gvRebels != null) {
                 // Повстають насамперед поневолені народи (за ядрами та історичними тегами), а не громадянська війна
+                // і без нескінченної рекурсії повстань всередині новостворених країн
                 GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_HAPPINESS_BELOW = 0.55f;
                 GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_STABILITY_BELOW = 0.65f;
-                GameValues.gvRebels.START_UPRAISE_IGNITE_REV_RISK_VALUE = 0.65f;
-                GameValues.gvRebels.START_UPRAISE_IGNITE_RANDOM_CHANCE_100 = 40;
+                GameValues.gvRebels.START_UPRAISE_IGNITE_REV_RISK_VALUE = 0.68f;
+                GameValues.gvRebels.START_UPRAISE_IGNITE_RANDOM_CHANCE_100 = 28;
+                GameValues.gvRebels.UPDATE_IGNITE_EVERY_X_TURNS = 8;
+                GameValues.gvRebels.REBELS_WON_MAX_REV_RISK = 0.0f;
+                GameValues.gvRebels.REBELS_WON_MIN_HAPPINESS = 0.72f;
                 GameValues.gvRebels.UPRISING_FROM_CORES_CHANCE_100 = 95;
                 GameValues.gvRebels.UPRISING_FROM_SUGGESTED_CIVS_CHANCE_100 = 90;
                 GameValues.gvRebels.CIVIL_WAR_PROVINCES_REV_RISK = 0.90f;
@@ -483,6 +487,22 @@ public class EmpireStabilityManager {
     }
 
     private static void processCivilization(final int civID, final int numProvs, boolean isPlayer) {
+        // Невеликі держави (<= 5 пров.) та активні повстанці не страждають від перенапруження — це прибирає рекурсію повстань
+        boolean isRebelIdeology = false;
+        try {
+            isRebelIdeology = CFG.ideologiesMgr.getIdeologyID(CFG.core.getCiv(civID).getIdeology()).REVOLUTIONARY;
+        } catch (Exception ignored) {
+        }
+        if (isRebelIdeology || numProvs <= 5) {
+            for (int i = 0; i < numProvs; i++) {
+                int pID = CFG.core.getCiv(civID).getProvID(i);
+                if (pID >= 0 && CFG.core.getProv(pID) != null && CFG.core.getProv(pID).getRevRisk() > 0.0f) {
+                    CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, CFG.core.getProv(pID).getRevRisk() - 0.025f));
+                }
+            }
+            return;
+        }
+
         int capacity = getGovernanceCapacity(civID);
         double totalGovLoad = 0.0;
         long totalPop = 0L;
