@@ -770,6 +770,12 @@ public class EmpireStabilityManager {
                 CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, revRisk - 0.012f));
                 continue;
             }
+            if (!isOverextended && !poorLiving && stab >= 0.75f && happi >= 0.65f) {
+                if (revRisk > 0.0f) {
+                    CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, revRisk - 0.008f));
+                }
+                continue;
+            }
 
             // 1. Падіння щастя при перенапруженні та опорі поневолених народів
             if (isOverextended && (stab < 0.85f || !hasCore || fCore || diffReligion)) {

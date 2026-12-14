@@ -42,7 +42,7 @@ public class VassalManager {
     public static void applyDiplomacyValues() {
         try {
             if (GameValues.gvAiDiplomacy != null) {
-                GameValues.gvAiDiplomacy.OFFER_VASSALIZATION_BUDGET_RATIO_TO_ACCEPT = 3.5f;
+                GameValues.gvAiDiplomacy.OFFER_VASSALIZATION_BUDGET_RATIO_TO_ACCEPT = 5.0f;
                 GameValues.gvAiDiplomacy.OFFER_VASSALIZATION_MIN_RELATION = 50.0f;
             }
             if (GameValues.gvStability != null) {
@@ -57,9 +57,69 @@ public class VassalManager {
      * Синхронізує релігію, державний устрій та альянси усіх васалів із їхніми сюзеренами по всьому світу.
      * Також оновлює точний облік початку васалітету.
      */
+    private static boolean timersLoaded = false;
+    private static int lastTimerTurnSeen = -1;
+
+    private static void saveVassalTimers() {
+        try {
+            java.io.FileWriter w = new java.io.FileWriter("vassal_timers.cfg");
+            for (Map.Entry<Integer, Integer> e : knownLords.entrySet()) {
+                int v = e.getKey();
+                int l = e.getValue();
+                int st = vassalStartTurn.containsKey(v) ? vassalStartTurn.get(v) : 1;
+                int sy = vassalStartYear.containsKey(v) ? vassalStartYear.get(v) : GameCalendar.currYear;
+                w.write(v + "=" + l + ":" + st + ":" + sy + "\n");
+            }
+            w.close();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void loadVassalTimers() {
+        try {
+            java.io.File f = new java.io.File("vassal_timers.cfg");
+            if (!f.exists()) return;
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f));
+            String line;
+            while ((line = r.readLine()) != null) {
+                int eq = line.indexOf('=');
+                if (eq > 0) {
+                    int v = Integer.parseInt(line.substring(0, eq).trim());
+                    String[] parts = line.substring(eq + 1).trim().split(":");
+                    if (parts.length == 3) {
+                        int l = Integer.parseInt(parts[0]);
+                        int st = Integer.parseInt(parts[1]);
+                        int sy = Integer.parseInt(parts[2]);
+                        knownLords.put(v, l);
+                        vassalStartTurn.put(v, st);
+                        vassalStartYear.put(v, sy);
+                    }
+                }
+            }
+            r.close();
+        } catch (Exception ignored) {
+        }
+    }
+
     public static void syncAllVassals() {
         try {
             applyDiplomacyValues();
+            int turn = GameCalendar.TURNID;
+            if (lastTimerTurnSeen > 0 && turn < lastTimerTurnSeen) {
+                knownLords.clear();
+                vassalStartTurn.clear();
+                vassalStartYear.clear();
+                voluntaryOfferCooldownUntil.clear();
+                timersLoaded = false;
+            }
+            lastTimerTurnSeen = turn;
+            if (turn <= 2 && !timersLoaded) {
+                timersLoaded = true;
+            } else if (turn > 2 && !timersLoaded) {
+                timersLoaded = true;
+                loadVassalTimers();
+            }
+            boolean timersChanged = false;
             for (int i = 1; i < CFG.core.getCivsSize(); i++) {
                 if (CFG.core.getCiv(i).getNumOfProvs() <= 0) {
                     knownLords.remove(i);
@@ -101,6 +161,7 @@ public class VassalManager {
                             vassalStartTurn.put(i, GameCalendar.TURNID);
                             vassalStartYear.put(i, GameCalendar.currYear);
                         }
+                        timersChanged = true;
                     }
                     syncVassalWithLord(lordID, i);
                 } else {
@@ -108,10 +169,15 @@ public class VassalManager {
                         CFG.core.getCiv(i).setPuppetOfCivId(i);
                         onVassalLiberated(i);
                     }
-                    knownLords.remove(i);
+                    if (knownLords.remove(i) != null) {
+                        timersChanged = true;
+                    }
                     vassalStartYear.remove(i);
                     vassalStartTurn.remove(i);
                 }
+            }
+            if (timersChanged) {
+                saveVassalTimers();
             }
 
             if (GameCalendar.TURNID >= 12 && GameCalendar.TURNID % 8 == 3) {

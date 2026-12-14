@@ -163,8 +163,8 @@ public class AIGoalManager {
                 return goal;
             }
 
-            // 1. Перевірка формованої цивілізації (тільки якщо держава достатньо сильна, >= 4 пров.)
-            if (numProvs >= 4 && CFG.core.getCiv(civID).getTagsCanFormCSize() > 0 && goal.personality != Personality.DEVELOPER) {
+            // 1. Перевірка формованої цивілізації (тільки якщо держава достатньо сильна, >= 4 пров., і має запас ліміту)
+            if (numProvs >= 4 && stats.govLoad < (int)(stats.capacity * 0.92f) && CFG.core.getCiv(civID).getTagsCanFormCSize() > 0 && goal.personality != Personality.DEVELOPER) {
                 synchronized (FORMABLE_DATA_LOCK) {
                     FormableCivs_GameData prevData = CFG.formableCivs_GameData;
                     try {
