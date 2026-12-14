@@ -46,7 +46,6 @@ public class Menu_SwitchCountry extends Menu {
 
     public static void open() {
         try {
-            VassalManager.syncAllVassals();
             if (instance == null || switchCountryMenuID < 0) {
                 instance = new Menu_SwitchCountry();
                 switchCountryMenuID = CFG.menus.addNewMenuToViewID(CFG.menus.IN_GAME_MENU, instance);
@@ -243,8 +242,8 @@ public class Menu_SwitchCountry extends Menu {
         this.idCloseBtnBottom = menuElements.size() - 1;
         curY += btnH + CFG.PADD * 4;
 
-        // 7. Повноекранний елемент перехоплення для блокування будь-яких кліків та наведень курсору
-        int totalHeight = Math.max(CFG.GAMEHEIGHT * 2, curY + CFG.GAMEHEIGHT);
+        // 7. Повноекранний елемент перехоплення для блокування будь-яких кліків поза кнопками
+        int totalHeight = Math.max(CFG.GAMEHEIGHT, curY + CFG.PADD * 2);
         MenuElemUI catchAll = new MenuElemUI() {
             @Override
             public void drawE(SpriteBatch oSB, int iTranslateX, int iTranslateY) {}
@@ -255,7 +254,7 @@ public class Menu_SwitchCountry extends Menu {
             @Override
             public boolean getIsClickable() { return true; }
         };
-        catchAll.typeOfMenuElemUI = MenuElemUI.TypeOfMenuElemUI.BUTTON;
+        catchAll.typeOfMenuElemUI = MenuElemUI.TypeOfMenuElemUI.BUTTON_TRANSPARENT;
         catchAll.setPosX(0);
         catchAll.setPosY(0);
         catchAll.setWidthE(CFG.GAMEWIDTH);
@@ -263,8 +262,8 @@ public class Menu_SwitchCountry extends Menu {
         menuElements.add(catchAll);
         this.idCatchAll = menuElements.size() - 1;
 
-        // Повноекранна ініціалізація з вертикальним скролінгом
-        this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, menuElements, true, true, false);
+        // Повноекранна ініціалізація з вертикальним скролінгом (backButton = false!)
+        this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, menuElements, true, false, false);
     }
 
     @Override
@@ -279,7 +278,10 @@ public class Menu_SwitchCountry extends Menu {
             CFG.keyboardWrite = new CFG.Keyboard_Action_Write() {
                 @Override
                 public void action(String text) {
-                    searchQuery = (CFG.keybMess != null) ? CFG.keybMess.trim() : "";
+                    if (text != null) {
+                        CFG.keybMess = ((CFG.keybMess != null) ? CFG.keybMess : "") + text;
+                    }
+                    searchQuery = (CFG.keybMess != null) ? CFG.keybMess : "";
                     rebuild();
                 }
             };
@@ -299,15 +301,22 @@ public class Menu_SwitchCountry extends Menu {
             CFG.keyboardDelete = new CFG.Keyboard_Action() {
                 @Override
                 public void action() {
-                    searchQuery = (CFG.keybMess != null) ? CFG.keybMess.trim() : "";
+                    if (CFG.keybMess != null && CFG.keybMess.length() > 0) {
+                        CFG.keybMess = CFG.keybMess.substring(0, CFG.keybMess.length() - 1);
+                    }
+                    searchQuery = (CFG.keybMess != null) ? CFG.keybMess : "";
                     rebuild();
                 }
             };
             try {
-                if (CFG.menus.getKeyboard() != null) {
-                    CFG.menus.getKeyboard().setVisibleM(true);
-                }
+                CFG.showKeyboard();
             } catch (Exception ignored) {
+                try {
+                    if (CFG.menus.getKeyboard() != null) {
+                        CFG.menus.getKeyboard().setVisibleM(true);
+                    }
+                } catch (Exception ignored2) {
+                }
             }
             return;
         }
@@ -367,7 +376,14 @@ public class Menu_SwitchCountry extends Menu {
         IMGManager.getIMG(Images.pix255).draw(oSB, panelX, 0, panelW, CFG.GAMEHEIGHT);
         oSB.setColor(Color.WHITE);
 
-        // 4. Відмальовка елементів списку зі скролінгом
+        // 4. Оновлюємо catchAll під поточний скрол та малюємо елементи
+        try {
+            if (this.idCatchAll >= 0 && this.idCatchAll < this.getMenuElemsSize()) {
+                this.getMenuElem(this.idCatchAll).setPosY(-this.getMenuPosY());
+                this.getMenuElem(this.idCatchAll).setHeightE(CFG.GAMEHEIGHT);
+            }
+        } catch (Exception ignored) {
+        }
         super.draw(oSB, iTranslateX, iTranslateY, sliderMenuIsActive);
     }
 
@@ -413,10 +429,20 @@ public class Menu_SwitchCountry extends Menu {
             // 5. Оновлення прапора гравця
             player.loadPlayersFlag();
 
-            // 6. Оновлення верхнього бару ресурсів
+            // 6. Оновлення верхнього бару ресурсів, повідомлень та інтерфейсу
             CFG.menus.updateInGameTopAll(newCivID);
+            CFG.menus.rebuildInGame_Messages();
+            CFG.menus.setVisible_Menu_InGame_CurrentWars(true);
+            CFG.menus.setVisible_InGame_FlagAction(false);
+            CFG.menus.setVisible_InGame_CivInfo(false);
+            age.of.civilizations2.jakowski.lukasz.Menus.Empire.Menu_InGame_EmpireStability.close();
+            age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.Menu_AutoDevelop.close();
 
-            // 7. Оновлення карти
+            // 7. Оновлення карти й туману війни
+            CFG.core.buildMoveUnits_JustDraw_AnotherArmies();
+            if (CFG.FOG_OF_WAR == 2) {
+                CFG.map.getMpB().disposeMinimapOfCivilizations();
+            }
             CFG.map.getMpB().updateWorldMap_Shaders();
 
             // 8. Центрування камери на столицю нової країни

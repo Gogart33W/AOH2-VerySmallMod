@@ -596,9 +596,36 @@ public class Menu_AutoDevelop extends Menu {
                 + (statusH + gapL)
                 + (masterBtnH + gapL)
                 + syncedColumnsH
-                + gapL
+                + gapM
+                + (smallBtnH + gapM)
+                + (smallBtnH + gapM)
                 + (actionBtnH + gapM)
                 + closeBottomH;
+
+        int maxAllowedH = gh - pad * 4;
+        if (totalDialogH > maxAllowedH) {
+            int excess = totalDialogH - maxAllowedH;
+            int trimPerRow = Math.max(2, (excess + 13) / 14);
+            btnH = Math.max(20, btnH - trimPerRow);
+            smallBtnH = Math.max(20, smallBtnH - trimPerRow);
+            statusH = Math.max(18, statusH - 2);
+            actionBtnH = Math.max(24, actionBtnH - trimPerRow);
+            closeBottomH = Math.max(24, closeBottomH - trimPerRow);
+            gapM = Math.max(2, gapM - 1);
+            gapL = Math.max(4, gapL - 2);
+            syncedColumnsH = colHeaderH + gapM + (4 * (btnH + gapM)) + (3 * (smallBtnH + gapM)) + smallBtnH;
+            totalDialogH = (titleH + gapM)
+                    + (statusH + gapS)
+                    + (statusH + gapS)
+                    + (statusH + gapL)
+                    + (masterBtnH + gapL)
+                    + syncedColumnsH
+                    + gapM
+                    + (smallBtnH + gapM)
+                    + (smallBtnH + gapM)
+                    + (actionBtnH + gapM)
+                    + closeBottomH;
+        }
 
         // Ідеальне вертикальне центрування на екрані (враховуючи реальний GAMEHEIGHT)
         int startY = Math.max(pad * 2, (gh - totalDialogH) / 2);

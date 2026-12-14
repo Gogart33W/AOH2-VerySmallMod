@@ -306,19 +306,22 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
     public final void actionEL(int iID) {
         switch (iID) {
             case 0: {
-                try {
-                    int pCiv = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
-                    String fTag = CFG.formableCivs_GameData.getFormableCivTag();
-                    if (CFG.canFormACiv(pCiv, fTag, false) && !VassalManager.absorbVassalProvsOnForm) {
-                        CFG.setDialogType(DialogType.FORM_A_CIV);
-                    } else if (VassalManager.canFormCivWithVassals(pCiv, fTag, false)) {
-                        if (VassalManager.formCivWithVassals(pCiv)) {
-                            this.onBackPressed();
+                synchronized (age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIGoalManager.FORMABLE_DATA_LOCK) {
+                    try {
+                        int pCiv = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+                        if (CFG.formableCivs_GameData == null) break;
+                        String fTag = CFG.formableCivs_GameData.getFormableCivTag();
+                        if (CFG.canFormACiv(pCiv, fTag, false) && !VassalManager.absorbVassalProvsOnForm) {
+                            CFG.setDialogType(DialogType.FORM_A_CIV);
+                        } else if (VassalManager.canFormCivWithVassals(pCiv, fTag, false)) {
+                            if (VassalManager.formCivWithVassals(pCiv)) {
+                                this.onBackPressed();
+                            }
+                        } else if (!VassalManager.ownAllProvincesWithVassals(pCiv)) {
+                            CFG.map.getMpC().centerToProvID(CFG.formableCivs_GameData.getCapitalProvinceID());
                         }
-                    } else if (!VassalManager.ownAllProvincesWithVassals(pCiv)) {
-                        CFG.map.getMpC().centerToProvID(CFG.formableCivs_GameData.getCapitalProvinceID());
+                    } catch (Exception ignored) {
                     }
-                } catch (Exception ignored) {
                 }
                 break;
             }
@@ -327,8 +330,10 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
                 break;
             }
             case 2: {
-                CFG.EDITOR_ACTIVE_GAMEDATA_TAG = CFG.formableCivs_GameData.getFormableCivTag();
-                CFG.setDialogType(DialogType.GO_TO_WIKI);
+                if (CFG.formableCivs_GameData != null) {
+                    CFG.EDITOR_ACTIVE_GAMEDATA_TAG = CFG.formableCivs_GameData.getFormableCivTag();
+                    CFG.setDialogType(DialogType.GO_TO_WIKI);
+                }
                 break;
             }
             case 4: {
@@ -339,6 +344,7 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
                         : (VassalManager.absorbVassalProvsOnForm ? "[ON] Absorb Vassal Prov." : "[OFF] Absorb Vassal Prov.");
                 this.getMenuElem(4).setTextE(lbl);
                 this.getMenuElem(4).buildElemHover();
+                this.getMenuElem(0).buildElemHover();
                 break;
             }
         }
@@ -347,6 +353,11 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
     @Override
     public final void onBackPressed() {
         this.disposeFlag();
+        CFG.formableCivs_GameData = null;
+        try {
+            age.of.civilizations2.jakowski.lukasz.Render.updateRenderer();
+        } catch (Throwable ignored) {
+        }
         CFG.menus.setMenuID(View.eINGAME);
         CFG.core.setActiveProvID(CFG.core.getPlayer(CFG.PLAYER_TURN_ID).iBefore_ActiveProvince);
         CFG.core.checkProvinceActionMenu();

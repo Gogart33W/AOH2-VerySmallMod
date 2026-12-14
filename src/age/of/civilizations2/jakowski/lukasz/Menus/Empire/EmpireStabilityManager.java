@@ -43,9 +43,10 @@ public class EmpireStabilityManager {
     public static final int DEC_INTEGRATION = 1;
     public static final int DEC_PACIFICATION = 2;
     public static final int DEC_CONCESSIONS = 3;
-    private static String loadedBaselineKey = "";
-    private static String cachedScenarioKey = "";
-    private static int lastTurnSeen = -1;
+    private static final Object BASELINE_LOCK = new Object();
+    private static volatile String loadedBaselineKey = "";
+    private static volatile String cachedScenarioKey = "";
+    private static volatile int lastTurnSeen = -1;
 
     public static class EmpireStats {
         public int numProvs;
@@ -139,32 +140,39 @@ public class EmpireStabilityManager {
      * або підвантажує збережений стартовий ліміт конкретного сценарію без перезапису на пізніх ходах.
      */
     public static void ensureBaseline() {
-        try {
-            if (CFG.core == null) return;
-            int turn = GameCalendar.TURNID;
-            if (lastTurnSeen > 0 && turn < lastTurnSeen) {
-                // Почато нову гру або завантажено інше збереження в тій самій сесії
-                loadedBaselineKey = "";
-                cachedScenarioKey = "";
-                startingBaselineCap.clear();
-                startingBaselineDynCap.clear();
-            }
-            lastTurnSeen = turn;
+        synchronized (BASELINE_LOCK) {
+            try {
+                if (CFG.core == null) return;
+                int turn = GameCalendar.TURNID;
+                if (lastTurnSeen > 0 && turn < lastTurnSeen) {
+                    // Почато нову гру або завантажено інше збереження в тій самій сесії
+                    loadedBaselineKey = "";
+                    cachedScenarioKey = "";
+                    startingBaselineCap.clear();
+                    startingBaselineDynCap.clear();
+                    formableBonusCap.clear();
+                    provRebellionImmunityUntil.clear();
+                    lastKnownProvOwner.clear();
+                    warWeariness.clear();
+                    decisionCooldownUntil.clear();
+                }
+                lastTurnSeen = turn;
 
-            String key = getScenarioBaselineKey();
-            if (turn <= 2) {
-                if (!key.equals(loadedBaselineKey) || startingBaselineCap.isEmpty()) {
-                    recordCurrentAsBaseline(key);
+                String key = getScenarioBaselineKey();
+                if (turn <= 2) {
+                    if (!key.equals(loadedBaselineKey) || startingBaselineCap.isEmpty()) {
+                        recordCurrentAsBaseline(key);
+                    }
+                } else if (!key.equals(loadedBaselineKey)) {
+                    loadedBaselineKey = key;
+                    loadBaselineFile(key);
+                    if (startingBaselineCap.isEmpty()) {
+                        // Якщо для цього сценарію ще немає файлу бази — фіксуємо один раз
+                        recordCurrentAsBaseline(key);
+                    }
                 }
-            } else if (!key.equals(loadedBaselineKey)) {
-                loadedBaselineKey = key;
-                loadBaselineFile(key);
-                if (startingBaselineCap.isEmpty()) {
-                    // Якщо для цього сценарію ще немає файлу бази — фіксуємо один раз
-                    recordCurrentAsBaseline(key);
-                }
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
         }
     }
 
@@ -221,15 +229,6 @@ public class EmpireStabilityManager {
             if (pID < 0 || CFG.core.getProv(pID) == null) continue;
             if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
             if (CFG.core.getProv(pID).isOccupied()) continue;
-
-            // Імунітет 50 ходів після повстання: ризик бунту лишається 0
-            Integer immuneUntil = provRebellionImmunityUntil.get(pID);
-            if (immuneUntil != null && GameCalendar.TURNID < immuneUntil) {
-                if (CFG.core.getProv(pID).getRevRisk() > 0.0f) {
-                    CFG.core.getProv(pID).setRevRisk(0.0f);
-                }
-                continue;
-            }
 
             boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
             float stab = CFG.core.getProv(pID).getProviStability();
@@ -295,7 +294,7 @@ public class EmpireStabilityManager {
         }
     }
 
-    private static boolean formBonusLoaded = false;
+    private static volatile boolean formBonusLoaded = false;
 
     public static int getGovernanceCapacity(int civID) {
         try {
@@ -488,11 +487,6 @@ public class EmpireStabilityManager {
                 return false;
             }
 
-            CFG.core.getCiv(actorCivID).setGold(CFG.core.getCiv(actorCivID).getGold() - goldCost);
-            CFG.core.getCiv(actorCivID).setDiploPoints(Math.max(0, CFG.core.getCiv(actorCivID).getDiploPoints() - diploCost));
-            float curRel = CFG.core.getCiv(targetCivID).getRelationD(actorCivID);
-            CFG.core.getCiv(targetCivID).setRelationD(actorCivID, Math.max(-100.0f, curRel - 40.0f));
-
             EmpireStats targetStats = getStats(targetCivID);
             final Map<Integer, Float> vulnScore = new ConcurrentHashMap<Integer, Float>();
             List<Integer> candidates = new ArrayList<Integer>();
@@ -512,6 +506,15 @@ public class EmpireStabilityManager {
                 vulnScore.put(pID, score);
                 candidates.add(pID);
             }
+
+            if (candidates.isEmpty()) {
+                return false;
+            }
+
+            CFG.core.getCiv(actorCivID).setGold(CFG.core.getCiv(actorCivID).getGold() - goldCost);
+            CFG.core.getCiv(actorCivID).setDiploPoints(Math.max(0, CFG.core.getCiv(actorCivID).getDiploPoints() - diploCost));
+            float curRel = CFG.core.getCiv(targetCivID).getRelationD(actorCivID);
+            CFG.core.getCiv(targetCivID).setRelationD(actorCivID, Math.max(-100.0f, curRel - 40.0f));
 
             Collections.sort(candidates, new Comparator<Integer>() {
                 @Override
@@ -585,7 +588,7 @@ public class EmpireStabilityManager {
                         isRebelOwner = CFG.ideologiesMgr.getIdeologyID(CFG.core.getCiv(curOwner).getIdeology()).REVOLUTIONARY;
                     } catch (Exception ignored) {
                     }
-                    if (isRebelOwner || CFG.core.getProv(pID).getRevRisk() >= 0.25f) {
+                    if (isRebelOwner) {
                         provRebellionImmunityUntil.put(pID, GameCalendar.TURNID + 50);
                         CFG.core.getProv(pID).setRevRisk(0.0f);
                         if (CFG.core.getProv(pID).getHappi() < 0.72f) {
@@ -930,28 +933,44 @@ public class EmpireStabilityManager {
                     if (rt != null && !rt.isEmpty()) realTag = rt;
                 } catch (Exception ignored) {
                 }
+                boolean isRebel = false;
+                try {
+                    isRebel = CFG.ideologiesMgr.getIdeologyID(CFG.core.getCiv(c).getIdeology()).REVOLUTIONARY;
+                } catch (Exception ignored) {
+                }
+                if (!isRebel && !primaryNormalByTag.containsKey(realTag)) {
+                    primaryNormalByTag.put(realTag, c);
+                }
+            }
+
+            for (int c = 1; c < civsSize; c++) {
+                if (CFG.core.getCiv(c) == null || CFG.core.getCiv(c).getNumOfProvs() <= 0) continue;
+                if (CFG.core.getCiv(c).getIsPlayer()) continue;
+                String rawTag = CFG.core.getCiv(c).getCivTag();
+                if (rawTag == null || rawTag.isEmpty()) continue;
+                String realTag = rawTag;
+                try {
+                    String rt = CFG.ideologiesMgr.getRealTag(rawTag);
+                    if (rt != null && !rt.isEmpty()) realTag = rt;
+                } catch (Exception ignored) {
+                }
 
                 boolean isRebel = false;
                 try {
                     isRebel = CFG.ideologiesMgr.getIdeologyID(CFG.core.getCiv(c).getIdeology()).REVOLUTIONARY;
                 } catch (Exception ignored) {
                 }
+                if (!isRebel) continue;
 
-                if (!isRebel) {
-                    if (!primaryNormalByTag.containsKey(realTag)) {
-                        primaryNormalByTag.put(realTag, c);
-                    }
+                Integer existingRebel = primaryRebelByTag.get(realTag);
+                if (existingRebel != null && existingRebel.intValue() != c) {
+                    mergeDuplicateCiv(c, existingRebel.intValue(), true);
                 } else {
-                    Integer existingRebel = primaryRebelByTag.get(realTag);
-                    if (existingRebel != null && existingRebel.intValue() != c) {
-                        mergeDuplicateCiv(c, existingRebel.intValue(), true);
+                    Integer existingNormal = primaryNormalByTag.get(realTag);
+                    if (existingNormal != null && existingNormal.intValue() != c && !CFG.core.getCiv(c).isAtWarC()) {
+                        mergeDuplicateCiv(c, existingNormal.intValue(), false);
                     } else {
-                        Integer existingNormal = primaryNormalByTag.get(realTag);
-                        if (existingNormal != null && existingNormal.intValue() != c && !CFG.core.getCiv(c).isAtWarC()) {
-                            mergeDuplicateCiv(c, existingNormal.intValue(), false);
-                        } else {
-                            primaryRebelByTag.put(realTag, c);
-                        }
+                        primaryRebelByTag.put(realTag, c);
                     }
                 }
             }
@@ -959,19 +978,30 @@ public class EmpireStabilityManager {
         }
     }
 
-    private static void mergeDuplicateCiv(int dupCivID, int targetCivID, boolean transferWars) {
+    private static void mergeDuplicateCiv(final int dupCivID, final int targetCivID, boolean transferWars) {
         try {
             if (dupCivID <= 0 || targetCivID <= 0 || dupCivID == targetCivID) return;
             if (CFG.core.getCiv(dupCivID) == null || CFG.core.getCiv(targetCivID) == null) return;
+            if (CFG.core.getCiv(dupCivID).getIsPlayer()) return;
 
             if (transferWars && CFG.core.getCiv(dupCivID).isAtWarWithCivs != null) {
-                List<Integer> wars = new ArrayList<Integer>(CFG.core.getCiv(dupCivID).isAtWarWithCivs);
-                for (Integer enemy : wars) {
-                    if (enemy > 0 && enemy != targetCivID && CFG.core.getCiv(enemy) != null
-                            && CFG.core.getCiv(enemy).getNumOfProvs() > 0
-                            && !CFG.core.getCivsAtWar(targetCivID, enemy)) {
-                        CFG.core.declareWar(targetCivID, enemy, false);
-                    }
+                final List<Integer> wars = new ArrayList<Integer>(CFG.core.getCiv(dupCivID).isAtWarWithCivs);
+                if (Gdx.app != null) {
+                    Gdx.app.postRunnable(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                for (Integer enemy : wars) {
+                                    if (enemy > 0 && enemy != targetCivID && CFG.core.getCiv(enemy) != null
+                                            && CFG.core.getCiv(enemy).getNumOfProvs() > 0
+                                            && !CFG.core.getCivsAtWar(targetCivID, enemy)) {
+                                        CFG.core.declareWar(targetCivID, enemy, false);
+                                    }
+                                }
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    });
                 }
             }
 
@@ -982,6 +1012,9 @@ public class EmpireStabilityManager {
             }
             for (Integer pID : provs) {
                 if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                if (CFG.core.getProv(pID).isOccupied() || CFG.core.getProv(pID).getTrueOwnerOfProv() != dupCivID) {
+                    continue;
+                }
                 int tArmy = CFG.core.getProv(pID).getArmyCivID1(targetCivID);
                 int dArmy = CFG.core.getProv(pID).getArmyCivID1(dupCivID);
                 CFG.core.getProv(pID).updateArmy4(dupCivID, 0);
@@ -1004,6 +1037,8 @@ public class EmpireStabilityManager {
                 }
             }
 
+            CFG.core.getCiv(dupCivID).setPuppetOfCivId(dupCivID);
+            age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.onVassalLiberated(dupCivID);
             CFG.core.getCiv(dupCivID).updateNumberOfUnits();
             CFG.core.getCiv(targetCivID).updateNumberOfUnits();
         } catch (Exception ignored) {

@@ -37,15 +37,17 @@ public class AIGoalManager {
         public GoalType goalType = GoalType.DEVELOP_ECONOMY;
         public String formTargetTag = "";
         public String formTargetName = "";
-        public List<Integer> targetProvIDs = new ArrayList<Integer>();
+        public List<Integer> targetProvIDs = new java.util.concurrent.CopyOnWriteArrayList<Integer>();
         public int lastUpdatedTurn = 0;
         public int cycleCursor = 0;
     }
 
+    public static final Object FORMABLE_DATA_LOCK = new Object();
     private static final Map<Integer, AIGoal> civGoals = new ConcurrentHashMap<Integer, AIGoal>();
     private static final Map<Integer, Integer> lastWarTurnByCiv = new ConcurrentHashMap<Integer, Integer>();
     private static final Map<String, Integer> warBackoffUntil = new ConcurrentHashMap<String, Integer>();
-    public static int highlightedGoalCivID = -1;
+    private static volatile int lastTurnSeen = -1;
+    public static volatile int highlightedGoalCivID = -1;
 
     public static boolean toggleHighlight(int civID) {
         if (highlightedGoalCivID == civID) {
@@ -57,6 +59,12 @@ public class AIGoalManager {
     }
 
     public static AIGoal getGoal(int civID) {
+        if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize()
+                || CFG.core.getCiv(civID) == null || CFG.core.getCiv(civID).getNumOfProvs() <= 0) {
+            AIGoal empty = new AIGoal();
+            empty.civID = civID;
+            return empty;
+        }
         AIGoal g = civGoals.get(civID);
         if (g == null) {
             g = assignGoalForCiv(civID);
@@ -67,21 +75,27 @@ public class AIGoalManager {
     public static void updateTurn() {
         try {
             if (CFG.core == null) return;
-            if (GameCalendar.TURNID % 3 != 1) return;
-
-            int playerCivID = -1;
-            try {
-                if (CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null) {
-                    playerCivID = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
-                }
-            } catch (Exception ignored) {
+            int turn = GameCalendar.TURNID;
+            if (lastTurnSeen > 0 && turn < lastTurnSeen) {
+                civGoals.clear();
+                lastWarTurnByCiv.clear();
+                warBackoffUntil.clear();
+                highlightedGoalCivID = -1;
             }
+            lastTurnSeen = turn;
+
+            if (turn % 3 != 1) return;
 
             int civsSize = CFG.core.getCivsSize();
             for (int civID = 1; civID < civsSize; civID++) {
-                if (civID == playerCivID) continue;
                 if (CFG.core.getCiv(civID) == null || CFG.core.getCiv(civID).getNumOfProvs() <= 0) {
                     civGoals.remove(civID);
+                    if (highlightedGoalCivID == civID) {
+                        highlightedGoalCivID = -1;
+                    }
+                    continue;
+                }
+                if (CFG.core.getCiv(civID).getIsPlayer()) {
                     continue;
                 }
 
@@ -90,11 +104,11 @@ public class AIGoalManager {
                 recordRecentTruceBackoffs(civID);
 
                 AIGoal goal = civGoals.get(civID);
-                if (goal == null || (GameCalendar.TURNID - goal.lastUpdatedTurn) >= 25) {
+                if (goal == null || (turn - goal.lastUpdatedTurn) >= 25) {
                     goal = assignGoalForCiv(civID);
                 }
 
-                if (goal != null && !CFG.core.getCiv(civID).getIsPlayer()) {
+                if (goal != null) {
                     executeGoalStep(civID, goal);
                 }
             }
@@ -151,70 +165,72 @@ public class AIGoalManager {
 
             // 1. Перевірка формованої цивілізації (тільки якщо держава достатньо сильна, >= 4 пров.)
             if (numProvs >= 4 && CFG.core.getCiv(civID).getTagsCanFormCSize() > 0 && goal.personality != Personality.DEVELOPER) {
-                FormableCivs_GameData prevData = CFG.formableCivs_GameData;
-                try {
-                    String bestTag = null;
-                    List<Integer> bestMissing = null;
-                    float bestRatio = 0.0f;
+                synchronized (FORMABLE_DATA_LOCK) {
+                    FormableCivs_GameData prevData = CFG.formableCivs_GameData;
+                    try {
+                        String bestTag = null;
+                        List<Integer> bestMissing = null;
+                        float bestRatio = 0.0f;
 
-                    int tagsCount = CFG.core.getCiv(civID).getTagsCanFormCSize();
-                    for (int t = 0; t < tagsCount; t++) {
-                        String tag = CFG.core.getCiv(civID).getTagsCanFormC(t);
-                        if (!CFG.doesNotExists_FormableCiv(tag)) continue;
-                        CFG.loadFormableCiv_GameData(tag);
-                        if (CFG.formableCivs_GameData == null) continue;
+                        int tagsCount = CFG.core.getCiv(civID).getTagsCanFormCSize();
+                        for (int t = 0; t < tagsCount; t++) {
+                            String tag = CFG.core.getCiv(civID).getTagsCanFormC(t);
+                            if (!CFG.doesNotExists_FormableCiv(tag)) continue;
+                            CFG.loadFormableCiv_GameData(tag);
+                            if (CFG.formableCivs_GameData == null) continue;
 
-                        int totalReq = 0;
-                        int owned = 0;
-                        List<Integer> missing = new ArrayList<Integer>();
-                        int fSize = CFG.formableCivs_GameData.getProvincesSize();
-                        for (int p = 0; p < fSize; p++) {
-                            int pID = CFG.formableCivs_GameData.getProvinceID(p);
-                            if (pID < 0 || CFG.core.getProv(pID) == null || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
-                            totalReq++;
-                            int owner = CFG.core.getProv(pID).getCivId();
-                            if (owner == civID || (owner > 0 && owner < CFG.core.getCivsSize() && CFG.core.getCiv(owner).getPuppetOfCiv() == civID)) {
-                                owned++;
-                            } else {
-                                missing.add(pID);
+                            int totalReq = 0;
+                            int owned = 0;
+                            List<Integer> missing = new ArrayList<Integer>();
+                            int fSize = CFG.formableCivs_GameData.getProvincesSize();
+                            for (int p = 0; p < fSize; p++) {
+                                int pID = CFG.formableCivs_GameData.getProvinceID(p);
+                                if (pID < 0 || CFG.core.getProv(pID) == null || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+                                totalReq++;
+                                int owner = CFG.core.getProv(pID).getCivId();
+                                if (owner == civID || (owner > 0 && owner < CFG.core.getCivsSize() && CFG.core.getCiv(owner).getPuppetOfCiv() == civID)) {
+                                    owned++;
+                                } else {
+                                    missing.add(pID);
+                                }
                             }
-                        }
-                        if (totalReq > 0 && !missing.isEmpty()) {
-                            float ratio = (float)owned / (float)totalReq;
-                            if (ratio >= 0.25f && ratio > bestRatio) {
-                                bestRatio = ratio;
-                                bestTag = tag;
-                                bestMissing = missing;
-                            }
-                        }
-                    }
-
-                    if (bestTag != null && bestMissing != null) {
-                        // Перевіряємо, чи має держава реальні сили проти хоча б одного власника потрібних земель
-                        long myPower = getTotalBlocPower(civID);
-                        boolean anyRealisticTarget = false;
-                        for (int pID : bestMissing) {
-                            if (pID >= 0 && CFG.core.getProv(pID) != null) {
-                                int o = CFG.core.getProv(pID).getCivId();
-                                if (o > 0 && o != civID && o < CFG.core.getCivsSize()) {
-                                    if (getTotalBlocPower(o) <= (long)(myPower * 1.15)) {
-                                        anyRealisticTarget = true;
-                                        break;
-                                    }
+                            if (totalReq > 0 && !missing.isEmpty()) {
+                                float ratio = (float)owned / (float)totalReq;
+                                if (ratio >= 0.25f && ratio > bestRatio) {
+                                    bestRatio = ratio;
+                                    bestTag = tag;
+                                    bestMissing = missing;
                                 }
                             }
                         }
-                        if (anyRealisticTarget) {
-                            goal.goalType = GoalType.FORM_CIVILIZATION;
-                            goal.formTargetTag = bestTag;
-                            goal.formTargetName = CFG.lang.getCiv(bestTag);
-                            goal.targetProvIDs = bestMissing;
-                            civGoals.put(civID, goal);
-                            return goal;
+
+                        if (bestTag != null && bestMissing != null) {
+                            // Перевіряємо, чи має держава реальні сили проти хоча б одного власника потрібних земель
+                            long myPower = getTotalBlocPower(civID);
+                            boolean anyRealisticTarget = false;
+                            for (int pID : bestMissing) {
+                                if (pID >= 0 && CFG.core.getProv(pID) != null) {
+                                    int o = CFG.core.getProv(pID).getCivId();
+                                    if (o > 0 && o != civID && o < CFG.core.getCivsSize()) {
+                                        if (getTotalBlocPower(o) <= (long)(myPower * 1.15)) {
+                                            anyRealisticTarget = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            if (anyRealisticTarget) {
+                                goal.goalType = GoalType.FORM_CIVILIZATION;
+                                goal.formTargetTag = bestTag;
+                                goal.formTargetName = CFG.lang.getCiv(bestTag);
+                                goal.targetProvIDs = new java.util.concurrent.CopyOnWriteArrayList<Integer>(bestMissing);
+                                civGoals.put(civID, goal);
+                                return goal;
+                            }
                         }
+                    } finally {
+                        CFG.formableCivs_GameData = prevData;
                     }
-                } finally {
-                    CFG.formableCivs_GameData = prevData;
                 }
             }
 
@@ -231,7 +247,7 @@ public class AIGoalManager {
                 List<Integer> claims = findNeighborTargetProvinces(civID, goal.personality == Personality.EXPANSIONIST ? 5 : 3);
                 if (!claims.isEmpty()) {
                     goal.goalType = GoalType.CONQUER_CLAIMS;
-                    goal.targetProvIDs = claims;
+                    goal.targetProvIDs = new java.util.concurrent.CopyOnWriteArrayList<Integer>(claims);
                     civGoals.put(civID, goal);
                     return goal;
                 }
@@ -281,9 +297,10 @@ public class AIGoalManager {
         return targets;
     }
 
-    private static void executeGoalStep(int civID, AIGoal goal) {
+    private static void executeGoalStep(final int civID, AIGoal goal) {
         try {
             if (CFG.core.getCiv(civID).isAtWarC()) return;
+            if (CFG.core.getCiv(civID).getPuppetOfCiv() != civID) return;
 
             if (goal.goalType == GoalType.BUILD_ALLIANCE && CFG.core.getCiv(civID).getAlliance() <= 0) {
                 // Шукає дружнього сусіда, активно покращує стосунки й пропонує альянс
@@ -318,17 +335,27 @@ public class AIGoalManager {
                 }
             } else if (goal.goalType == GoalType.FORM_CIVILIZATION || goal.goalType == GoalType.CONQUER_CLAIMS) {
                 if (goal.targetProvIDs.isEmpty()) return;
-                // Знаходимо найближчу/першу ще не нашу цільову провінцію
+                // Знаходимо доступну ціль серед бажаних провінцій (не союзник, без перемир'я і без таймауту)
+                long myPower = getTotalBlocPower(civID);
                 int targetOwner = -1;
+                int fallbackOwner = -1;
                 for (int pID : goal.targetProvIDs) {
                     if (pID >= 0 && CFG.core.getProv(pID) != null) {
                         int o = CFG.core.getProv(pID).getCivId();
-                        if (o > 0 && o != civID && CFG.core.getCiv(o).getPuppetOfCiv() != civID) {
-                            targetOwner = o;
-                            break;
+                        if (o > 0 && o != civID && o < CFG.core.getCivsSize() && CFG.core.getCiv(o).getPuppetOfCiv() != civID) {
+                            if (fallbackOwner < 0) fallbackOwner = o;
+                            if (CFG.core.getCivsInAlliance(civID, o) || CFG.core.getCivsAreAllied(civID, o)) continue;
+                            Integer bUntil = warBackoffUntil.get(civID + "_" + o);
+                            if (bUntil != null && GameCalendar.TURNID < bUntil) continue;
+                            if (CFG.core.getCivTruce(civID, o) > 0) continue;
+                            if ((double)getTotalBlocPower(o) <= (double)myPower * 1.15) {
+                                targetOwner = o;
+                                break;
+                            }
                         }
                     }
                 }
+                if (targetOwner <= 0) targetOwner = fallbackOwner;
                 if (targetOwner <= 0 || targetOwner >= CFG.core.getCivsSize()) return;
                 if (CFG.core.getCivsInAlliance(civID, targetOwner) || CFG.core.getCivsAreAllied(civID, targetOwner)) return;
 
@@ -350,9 +377,8 @@ public class AIGoalManager {
                 }
 
                 // Інакше готуємося до силового повернення земель: спершу реально оцінюємо сили обох блоків (з васалами та союзниками!)
-                long myPower = getTotalBlocPower(civID);
                 long theirPower = getTotalBlocPower(targetOwner);
-                if ((double)theirPower > (double)myPower * 0.85) {
+                if ((double)theirPower > (double)myPower * 1.15) {
                     // Ціль занадто сильна (разом із васалами й альянсом) — ШІ не лізе в самогубну війну
                     goal.goalType = (goal.personality == Personality.ALLIANCE_BUILDER) ? GoalType.BUILD_ALLIANCE : GoalType.DEVELOP_ECONOMY;
                     goal.targetProvIDs.clear();
@@ -380,7 +406,20 @@ public class AIGoalManager {
                         && CFG.oR.nextInt(100) < 30) {
                     lastWarTurnByCiv.put(civID, GameCalendar.TURNID);
                     warBackoffUntil.put(civID + "_" + targetOwner, GameCalendar.TURNID + 80);
-                    CFG.core.declareWar(civID, targetOwner, false);
+                    final int finalTargetOwner = targetOwner;
+                    if (com.badlogic.gdx.Gdx.app != null) {
+                        com.badlogic.gdx.Gdx.app.postRunnable(new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    CFG.core.declareWar(civID, finalTargetOwner, false);
+                                } catch (Exception ignored) {
+                                }
+                            }
+                        });
+                    } else {
+                        CFG.core.declareWar(civID, targetOwner, false);
+                    }
                 }
             } else if (goal.goalType == GoalType.DEVELOP_ECONOMY) {
                 long gold = CFG.core.getCiv(civID).getGold();
@@ -475,9 +514,8 @@ public class AIGoalManager {
                 if (CFG.core.getCivTruce(civID, o) > 0) {
                     String key = civID + "_" + o;
                     Integer existing = warBackoffUntil.get(key);
-                    int minUntil = GameCalendar.TURNID + 80;
-                    if (existing == null || existing < GameCalendar.TURNID + 60) {
-                        warBackoffUntil.put(key, minUntil);
+                    if (existing == null || existing < GameCalendar.TURNID) {
+                        warBackoffUntil.put(key, GameCalendar.TURNID + 80);
                     }
                 }
             }

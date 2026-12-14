@@ -147,8 +147,14 @@ public class Menu_VassalRequest extends Menu {
             boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
 
             if (iID == this.idAcceptBtn) {
-                if (this.targetCivID > 0 && this.targetCivID < CFG.core.getCivsSize()
-                        && CFG.core.getCiv(this.targetCivID).getNumOfProvs() > 0) {
+                if (!CFG.SPECTATOR_MODE
+                        && playerCivID > 0 && playerCivID < CFG.core.getCivsSize()
+                        && this.targetCivID > 0 && this.targetCivID < CFG.core.getCivsSize()
+                        && this.targetCivID != playerCivID
+                        && CFG.core.getCiv(this.targetCivID).getNumOfProvs() > 0
+                        && CFG.core.getCiv(this.targetCivID).getPuppetOfCiv() == this.targetCivID
+                        && CFG.core.getCiv(playerCivID).getPuppetOfCiv() == playerCivID
+                        && !CFG.core.getCivsAtWar(playerCivID, this.targetCivID)) {
                     CFG.core.getCiv(this.targetCivID).setPuppetOfCivId(playerCivID);
                     VassalManager.registerVassalStart(this.targetCivID, playerCivID);
                     VassalManager.syncVassalWithLord(playerCivID, this.targetCivID);

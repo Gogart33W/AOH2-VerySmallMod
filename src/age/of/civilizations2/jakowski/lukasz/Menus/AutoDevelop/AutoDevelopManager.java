@@ -364,7 +364,6 @@ public class AutoDevelopManager {
                             if (CFG.core.getProv(pID).getProviStability() >= 0.95f) {
                                 if (CFG.core.getProv(pID).getCores() != null && !CFG.core.getProv(pID).getCores().getHaveACore(civID)) {
                                     CFG.core.getProv(pID).getCores().addNewCore(civID, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID);
-                                    CFG.core.getProv(pID).buildProvinceCore();
                                     countCores++;
                                 }
                             }
@@ -655,29 +654,38 @@ public class AutoDevelopManager {
                         int targetEco = (int)Math.max(1L, ((long)pop * targetEcoPercentage) / 100L);
                         int curEco = CFG.core.getProv(pID).getEco() + CFG.core.getCiv(vID).isInvestOrganized_EconomyLeft(pID);
                         if (curEco < targetEco) {
-                            int maxGold = GameManager.invest_MaxEconomy_Gold(pID, vID);
-                            int goldToInvest = (int)Math.min((long)maxGold, lordGold - minGoldReserve);
-                            if (goldToInvest >= 50 && GameManager.investForeignEconomy(pID, lordCivID, goldToInvest)) {
-                                vassalActions++;
+                            long lordBudget = Math.max(0L, lordGold - minGoldReserve);
+                            if (lordBudget >= 50L) {
+                                int maxGold = Math.min(2500, (int)Math.min(10000L, lordBudget));
+                                if (GameManager.investForeignEconomy(pID, lordCivID, maxGold)) {
+                                    vassalActions++;
+                                }
                             }
                         }
                     }
 
                     // 2. Розвиток (Development) у васала
                     lordGold = CFG.core.getCiv(lordCivID).getGold();
-                    if (autoInvestDevelopment && lordGold > minGoldReserve && !CFG.core.getCiv(vID).isInvestOrganized_Devel(pID)) {
+                    if (autoInvestDevelopment && lordGold > minGoldReserve + 50L && !CFG.core.getCiv(vID).isInvestOrganized_Devel(pID)) {
                         float curDev = CFG.core.getProv(pID).getDeveLvl() + CFG.core.getCiv(vID).isInvestOrganized_EconomyLeft_Development(pID);
                         if (curDev < vassalTech) {
-                            int maxDevGold = GameManager.investMaxDevGold(pID, vID);
-                            int goldToInvest = (int)Math.min((long)maxDevGold, lordGold - minGoldReserve);
+                            long lordBudget = Math.max(0L, lordGold - minGoldReserve);
+                            long vOldGold = CFG.core.getCiv(vID).getGold();
+                            int goldToInvest = (int)Math.min(1500L, lordBudget);
                             if (goldToInvest >= 50) {
-                                CFG.core.getCiv(lordCivID).setGold(lordGold - goldToInvest);
-                                CFG.core.getCiv(vID).setGold(CFG.core.getCiv(vID).getGold() + goldToInvest);
-                                if (GameManager.investDevelopment(pID, vID, goldToInvest)) {
+                                CFG.core.getCiv(vID).setGold(Math.max(0L, vOldGold) + goldToInvest);
+                                int maxDevGold = GameManager.investMaxDevGold(pID, vID);
+                                int actualInvest = Math.min(goldToInvest, maxDevGold);
+                                if (actualInvest >= 50 && GameManager.investDevelopment(pID, vID, actualInvest)) {
+                                    long vAfter = CFG.core.getCiv(vID).getGold();
+                                    long spent = (Math.max(0L, vOldGold) + goldToInvest) - vAfter;
+                                    CFG.core.getCiv(vID).setGold(vOldGold);
+                                    if (spent > 0L) {
+                                        CFG.core.getCiv(lordCivID).setGold(lordGold - spent);
+                                    }
                                     vassalActions++;
                                 } else {
-                                    CFG.core.getCiv(vID).setGold(Math.max(0L, CFG.core.getCiv(vID).getGold() - goldToInvest));
-                                    CFG.core.getCiv(lordCivID).setGold(CFG.core.getCiv(lordCivID).getGold() + goldToInvest);
+                                    CFG.core.getCiv(vID).setGold(vOldGold);
                                 }
                             }
                         }
@@ -722,6 +730,8 @@ public class AutoDevelopManager {
                     float curRel = CFG.core.getCiv(vID).getRelationD(lordCivID);
                     float relGain = Math.min(20.0f, vassalActions * 4.0f);
                     CFG.core.getCiv(vID).setRelationD(lordCivID, Math.min(100.0f, curRel + relGain));
+                    float lordRel = CFG.core.getCiv(lordCivID).getRelationD(vID);
+                    CFG.core.getCiv(lordCivID).setRelationD(vID, Math.min(100.0f, lordRel + relGain * 0.5f));
 
                     float curLib = CFG.core.getCiv(vID).getVassalLibertyDesire();
                     float libDrop = Math.min(10.0f, vassalActions * 2.0f);
@@ -834,11 +844,9 @@ public class AutoDevelopManager {
                     int nCiv = CFG.core.getProv(nID).getCivId();
                     if (nCiv > 0 && nCiv != civID) {
                         try {
-                            if (CFG.core.getCiv(civID).isAtWarWithCivs != null && CFG.core.getCiv(civID).isAtWarWithCivs.contains(Integer.valueOf(nCiv))) {
-                                isBorder = true;
-                                break;
-                            }
-                            if (CFG.core.getCiv(civID).getRelationD(nCiv) < 0.0f) {
+                            if (CFG.core.getCivsAtWar(civID, nCiv)
+                                    || CFG.core.getCiv(civID).getRelationD(nCiv) < 0.0f
+                                    || CFG.core.getCiv(nCiv).getRelationD(civID) < 0.0f) {
                                 isBorder = true;
                                 break;
                             }
@@ -902,6 +910,7 @@ public class AutoDevelopManager {
             MessageBox_GameData mb = CFG.core.getCiv(playerCivID).getCivDiploGD().messageBox;
             if (mb == null || mb.getMessagesSize() <= 0) return;
 
+            boolean removedAny = false;
             Set<Integer> seenWarCalls = new HashSet<Integer>();
             for (int i = mb.getMessagesSize() - 1; i >= 0; i--) {
                 Message m = mb.getMessage(i);
@@ -913,19 +922,39 @@ public class AutoDevelopManager {
                         || m.messageType == MessageType.WE_CAN_SIGN_PEACE_STATUS_QUO);
 
                 if (blockCallToArms && isCallToArms) {
-                    mb.removeMessage(i);
+                    try {
+                        m.onDecline(playerCivID);
+                    } catch (Exception ignored) {
+                    }
+                    if (i < mb.getMessagesSize() && mb.getMessage(i) == m) {
+                        mb.removeMessage(i);
+                    }
+                    removedAny = true;
                     continue;
                 }
                 if (blockPeaceOffers && isPeaceOffer) {
-                    mb.removeMessage(i);
+                    if (m.messageType == MessageType.PEACE_TREATY_LIST_OF_DEMANDS) {
+                        try {
+                            m.onDecline(playerCivID);
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    if (i < mb.getMessagesSize() && mb.getMessage(i) == m) {
+                        mb.removeMessage(i);
+                    }
+                    removedAny = true;
                     continue;
                 }
-                // Дедуплікація призовів в одну й ту саму війну
+                // Дедуплікація призовів в одну й ту саму війну (проти того ж ворога iValue)
                 if (!blockCallToArms && m.messageType == MessageType.WAR_DECLARED_ON_ALLY) {
                     if (!seenWarCalls.add(m.iValue)) {
                         mb.removeMessage(i);
+                        removedAny = true;
                     }
                 }
+            }
+            if (removedAny && CFG.menus != null) {
+                CFG.menus.rebuildInGame_Messages();
             }
         } catch (Exception ignored) {
         }

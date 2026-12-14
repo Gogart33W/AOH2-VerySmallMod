@@ -112,11 +112,37 @@ public class GameCalendar {
     public static void updateDateNextTurn() {
         GameCalendar.nextDays(CFG.gameAges.getAge_TurnDays(CURRENT_AGEID));
         try {
-            age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.syncAllVassals();
             age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager.updateTurn();
+        } catch (Exception ignored) {
+        }
+        try {
             age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIGoalManager.updateTurn();
-            age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager.runAutoDevelopTurn();
-            age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager.filterPlayerMessages();
+        } catch (Exception ignored) {
+        }
+        try {
+            if (com.badlogic.gdx.Gdx.app != null) {
+                com.badlogic.gdx.Gdx.app.postRunnable(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.syncAllVassals();
+                        } catch (Exception ignored) {
+                        }
+                        try {
+                            age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager.runAutoDevelopTurn();
+                        } catch (Exception ignored) {
+                        }
+                        try {
+                            age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager.filterPlayerMessages();
+                        } catch (Exception ignored) {
+                        }
+                    }
+                });
+            } else {
+                age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.syncAllVassals();
+                age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager.runAutoDevelopTurn();
+                age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager.filterPlayerMessages();
+            }
         } catch (Exception ignored) {
         }
     }
@@ -129,7 +155,12 @@ public class GameCalendar {
         int nAgeID = CFG.gameAges.getAgeOfYear(currYear);
         if (sendMessages && CURRENT_AGEID != nAgeID) {
             for (int i = 0; i < CFG.core.getPlayersSize(); ++i) {
-                CFG.core.getCiv((int)CFG.core.getPlayer((int)CFG.PLAYER_TURN_ID).getCivId()).getCivDiploGD().messageBox.addMessage(new Message_Age(CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId()));
+                if (CFG.core.getPlayer(i) != null) {
+                    int pCivID = CFG.core.getPlayer(i).getCivId();
+                    if (pCivID > 0 && pCivID < CFG.core.getCivsSize() && CFG.core.getCiv(pCivID) != null) {
+                        CFG.core.getCiv(pCivID).getCivDiploGD().messageBox.addMessage(new Message_Age(pCivID));
+                    }
+                }
             }
         }
         CURRENT_AGEID = nAgeID;

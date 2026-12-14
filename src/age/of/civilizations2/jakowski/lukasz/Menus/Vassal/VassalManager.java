@@ -104,6 +104,10 @@ public class VassalManager {
                     }
                     syncVassalWithLord(lordID, i);
                 } else {
+                    if (lordID > 0 && lordID != i && (lordID >= CFG.core.getCivsSize() || CFG.core.getCiv(lordID) == null || CFG.core.getCiv(lordID).getNumOfProvs() <= 0)) {
+                        CFG.core.getCiv(i).setPuppetOfCivId(i);
+                        onVassalLiberated(i);
+                    }
                     knownLords.remove(i);
                     vassalStartYear.remove(i);
                     vassalStartTurn.remove(i);
@@ -135,10 +139,10 @@ public class VassalManager {
                 int mSize = al.getCivilizationsSize();
                 for (int i = 0; i < mSize; i++) {
                     int c1 = al.getCivilization(i);
-                    if (c1 <= 0 || c1 >= CFG.core.getCivsSize()) continue;
+                    if (c1 <= 0 || c1 >= CFG.core.getCivsSize() || CFG.core.getCiv(c1) == null || CFG.core.getCiv(c1).getNumOfProvs() <= 0) continue;
                     for (int j = i + 1; j < mSize; j++) {
                         int c2 = al.getCivilization(j);
-                        if (c2 <= 0 || c2 >= CFG.core.getCivsSize()) continue;
+                        if (c2 <= 0 || c2 >= CFG.core.getCivsSize() || CFG.core.getCiv(c2) == null || CFG.core.getCiv(c2).getNumOfProvs() <= 0) continue;
                         if (CFG.core.getCivsAtWar(c1, c2)) {
                             CFG.core.whitePeace(c1, c2);
                             if (CFG.core.getCiv(c1).getRelationD(c2) < 25.0f) {
@@ -192,7 +196,7 @@ public class VassalManager {
                 if (cdUntil != null && GameCalendar.TURNID < cdUntil) continue;
 
                 // Повинен бути значно меншим і слабшим економічно
-                if (cProvs > Math.max(8, playerProvs / 4)) continue;
+                if (cProvs >= playerProvs || cProvs > Math.max(4, playerProvs / 3)) continue;
                 long cEco = Math.max(1L, CFG.core.getCiv(cID).countEco_WithoutOccupied());
                 if (playerEco < cEco * 4L) continue;
 
@@ -272,7 +276,7 @@ public class VassalManager {
                     ? !currentTag.contains("_") 
                     : currentTag.endsWith(desiredExtraTag);
 
-            if (CFG.core.getCiv(vassalCivID).getIdeology() != lordIdeology || !tagMatches) {
+            if (!currentTag.contains(";") && (CFG.core.getCiv(vassalCivID).getIdeology() != lordIdeology || !tagMatches)) {
                 String realTag = CFG.ideologiesMgr.getRealTag(currentTag);
                 String targetTag = realTag + desiredExtraTag;
 
@@ -572,10 +576,10 @@ public class VassalManager {
             String vassalName = CFG.core.getCiv(vassalCivID).getCivName();
             int totalProvs = CFG.core.getCiv(vassalCivID).getNumOfProvs();
 
-            // Збираємо ВСІ провінції васала (як фактичні, так і номінальні)
+            // Збираємо провінції, якими реально володіє васал (не окуповані)
             ArrayList<Integer> vassalProvs = new ArrayList<Integer>();
             for (int i = 0; i < CFG.core.getProvinSize(); ++i) {
-                if (CFG.core.getProv(i).getCivId() == vassalCivID || CFG.core.getProv(i).getTrueOwnerOfProv() == vassalCivID) {
+                if (CFG.core.getProv(i).getCivId() == vassalCivID && !CFG.core.getProv(i).isOccupied()) {
                     vassalProvs.add(i);
                 }
             }
@@ -627,6 +631,8 @@ public class VassalManager {
             CFG.core.buildCivilizationsRegions_TextOver(lordCivID);
 
             CFG.core.getCiv(vassalCivID).setPuppetOfCivId(vassalCivID);
+            CFG.core.getCiv(lordCivID).removeVassalN(vassalCivID);
+            onVassalLiberated(vassalCivID);
             knownLords.remove(vassalCivID);
             vassalStartYear.remove(vassalCivID);
             vassalStartTurn.remove(vassalCivID);
@@ -744,23 +750,25 @@ public class VassalManager {
      * Перевіряє можливість сформувати країну з урахуванням провінцій васалів.
      */
     public static boolean canFormCivWithVassals(int civID, String tag, boolean loadData) {
-        try {
-            if (!CFG.doesNotExists_FormableCiv(tag)) return false;
-            if (!CFG.core.isAtPeace(civID)) return false;
-            if (CFG.core.getCiv(civID).getGold() < (long)GameValues.gvFormCiv.COST_OF_FORM_CIVILIZATION_GOLD) return false;
-            if (CFG.core.getCiv(civID).getDiploPoints() < GameValues.gvFormCiv.COST_OF_FORM_CIVILIZATION_DIPLOMACY_POINTS) return false;
-            if (CFG.core.getCiv(civID).getCivId() != CFG.core.getCiv(civID).getPuppetOfCiv()) return false;
+        synchronized (age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIGoalManager.FORMABLE_DATA_LOCK) {
+            try {
+                if (!CFG.doesNotExists_FormableCiv(tag)) return false;
+                if (!CFG.core.isAtPeace(civID)) return false;
+                if (CFG.core.getCiv(civID).getGold() < (long)GameValues.gvFormCiv.COST_OF_FORM_CIVILIZATION_GOLD) return false;
+                if (CFG.core.getCiv(civID).getDiploPoints() < GameValues.gvFormCiv.COST_OF_FORM_CIVILIZATION_DIPLOMACY_POINTS) return false;
+                if (CFG.core.getCiv(civID).getCivId() != CFG.core.getCiv(civID).getPuppetOfCiv()) return false;
 
-            if (loadData) {
-                CFG.loadFormableCiv_GameData(tag);
+                if (loadData) {
+                    CFG.loadFormableCiv_GameData(tag);
+                }
+                boolean ok = ownAllProvincesWithVassals(civID);
+                if (loadData && !ok) {
+                    CFG.formableCivs_GameData = null;
+                }
+                return ok;
+            } catch (Exception ex) {
+                return false;
             }
-            boolean ok = ownAllProvincesWithVassals(civID);
-            if (loadData && !ok) {
-                CFG.formableCivs_GameData = null;
-            }
-            return ok;
-        } catch (Exception ex) {
-            return false;
         }
     }
 
@@ -772,7 +780,8 @@ public class VassalManager {
      * - У будь-якому разі оновлює колір усіх васалів під нову сформовану державу.
      */
     public static boolean formCivWithVassals(int civID) {
-        try {
+        synchronized (age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIGoalManager.FORMABLE_DATA_LOCK) {
+            try {
             if (CFG.formableCivs_GameData == null || CFG.core == null) return false;
             String tag = CFG.formableCivs_GameData.getFormableCivTag();
             if (CFG.canFormACiv(civID, tag, false) && !absorbVassalProvsOnForm) {
@@ -839,6 +848,15 @@ public class VassalManager {
                         CFG.core.getCiv(vID).setPuppetOfCivId(vID);
                         CFG.core.getCiv(civID).removeVassalN(vID);
                         onVassalLiberated(vID);
+                    } else {
+                        int vCap = CFG.core.getCiv(vID).getCapitalProvID();
+                        if (vCap < 0 || CFG.core.getProv(vCap) == null || CFG.core.getProv(vCap).getCivId() != vID) {
+                            int newCap = CFG.core.getCiv(vID).getProvID(0);
+                            if (newCap >= 0 && CFG.core.getProv(newCap) != null) {
+                                CFG.core.getCiv(vID).setCapitalProvID(newCap);
+                                CFG.core.getProv(newCap).setIsCapital(true);
+                            }
+                        }
                     }
                     CFG.core.buildCivilizationRegions(vID);
                     CFG.core.buildCivilizationsRegions_TextOver(vID);
@@ -848,9 +866,11 @@ public class VassalManager {
                 // Залишаємо провінції васалам
                 for (Map.Entry<Integer, Integer> entry : savedVassalOwners.entrySet()) {
                     CFG.core.getProv(entry.getKey()).setCivId(entry.getValue(), false);
+                    CFG.core.getProv(entry.getKey()).setIsCapital(false);
                 }
                 if (formed && origCapital >= 0 && savedVassalOwners.containsKey(CFG.core.getCiv(civID).getCapitalProvID())) {
                     CFG.core.getCiv(civID).setCapitalProvID(origCapital);
+                    CFG.core.getProv(origCapital).setIsCapital(true);
                 }
                 for (Integer vID : new java.util.HashSet<Integer>(savedVassalOwners.values())) {
                     CFG.core.buildCivilizationRegions(vID);
@@ -874,6 +894,7 @@ public class VassalManager {
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
             return false;
+        }
         }
     }
 }

@@ -315,6 +315,10 @@ public class Menu_InGame_Options2 extends Menu {
                 CFG.setDialogType(DialogType.PAUSE_GAME);
                 break;
             }
+            case 10: {
+                CFG.menus.setVisible_InGame_Options(false);
+                break;
+            }
         }
     }
 

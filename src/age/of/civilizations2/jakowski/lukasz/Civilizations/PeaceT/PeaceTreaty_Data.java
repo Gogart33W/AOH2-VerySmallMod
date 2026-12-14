@@ -76,13 +76,15 @@ public class PeaceTreaty_Data {
                 int tBestPoints = -1;
                 for (i = 0; i < this.peaceTreatyGD.civsDemandsDefenders.size(); ++i) {
                     try {
+                        int dCiv = ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iCivID;
+                        if (dCiv <= 0 || CFG.core.getCiv(dCiv).getIsPlayer()) continue;
                         if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iVictoryPointsLeft > tBestPoints) {
-                            iBestCivID = ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iCivID;
+                            iBestCivID = dCiv;
                             tBestPoints = ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iVictoryPointsLeft;
                             continue;
                         }
                         if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iVictoryPointsLeft != tBestPoints || CFG.oR.nextInt(100) >= 50) continue;
-                        iBestCivID = ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iCivID;
+                        iBestCivID = dCiv;
                         tBestPoints = ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iVictoryPointsLeft;
                         continue;
                     }
@@ -92,13 +94,15 @@ public class PeaceTreaty_Data {
                 }
                 for (i = 0; i < this.peaceTreatyGD.civsDemandsAggressors.size(); ++i) {
                     try {
+                        int aCiv = ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iCivID;
+                        if (aCiv <= 0 || CFG.core.getCiv(aCiv).getIsPlayer()) continue;
                         if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iVictoryPointsLeft > tBestPoints) {
-                            iBestCivID = ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iCivID;
+                            iBestCivID = aCiv;
                             tBestPoints = ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iVictoryPointsLeft;
                             continue;
                         }
                         if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iVictoryPointsLeft != tBestPoints || CFG.oR.nextInt(100) >= 50) continue;
-                        iBestCivID = ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iCivID;
+                        iBestCivID = aCiv;
                         tBestPoints = ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iVictoryPointsLeft;
                         continue;
                     }
@@ -207,9 +211,9 @@ public class PeaceTreaty_Data {
 
             // Якщо ШІ вже досяг або перевищив ліміт управління — спершу намагається створити васала ("на здачу")
             if (projectedProvs >= capacity) {
-                int beforeSize = this.iProvsLeftToTakeSize;
+                int vpBefore = this.getCivVictoryPointsLeft(nCivID);
                 this.AI_UseVictoryPoints_CivID_TakeVassal(nCivID, pointsLeft, false);
-                if (this.iProvsLeftToTakeSize != beforeSize) {
+                if (this.getCivVictoryPointsLeft(nCivID) < vpBefore) {
                     return;
                 }
             }
@@ -312,7 +316,7 @@ public class PeaceTreaty_Data {
                 }
 
                 // 3. Core province without direct land border yet
-                if (CFG.core.getProv(pID).getCores().getHaveACore(nCivID)) {
+                if (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(nCivID)) {
                     lScores.add(Float.valueOf(this.AI_UseVictoryPoints_CivID_Score(nCivID, pID, 2.0f)));
                     lNeigh.add(true);
                     toTake.add(pID);
@@ -1147,18 +1151,18 @@ public class PeaceTreaty_Data {
                                 if (this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).isTaken > 0) {
                                     int u;
                                     for (u = 0; u < this.peaceTreatyGD.civsDemandsAggressors.size(); ++u) {
-                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iCivID == this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iCivID) {
-                                            ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(i)).removeDemandOnProvince(((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get(k)).intValue());
+                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)u)).iCivID == this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iCivID) {
+                                            ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(u)).removeDemandOnProvince(((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get(k)).intValue());
                                         }
-                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iCivID != this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).isTaken) continue;
-                                        ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iVictoryPointsLeft += this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iProvinceValue;
+                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)u)).iCivID != this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).isTaken) continue;
+                                        ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)u)).iVictoryPointsLeft += this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iProvinceValue;
                                     }
                                     for (u = 0; u < this.peaceTreatyGD.civsDemandsDefenders.size(); ++u) {
-                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iCivID == this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iCivID) {
-                                            ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i)).removeDemandOnProvince(((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get(k)).intValue());
+                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)u)).iCivID == this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iCivID) {
+                                            ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(u)).removeDemandOnProvince(((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get(k)).intValue());
                                         }
-                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iCivID != this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).isTaken) continue;
-                                        ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iVictoryPointsLeft += this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iProvinceValue;
+                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)u)).iCivID != this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).isTaken) continue;
+                                        ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)u)).iVictoryPointsLeft += this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iProvinceValue;
                                     }
                                     this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).isTaken = -1;
                                     this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iCivID = CFG.core.getProv(((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get(k)).intValue()).getTrueOwnerOfProv();
@@ -1240,18 +1244,18 @@ public class PeaceTreaty_Data {
                                 if (this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).isTaken > 0) {
                                     int u;
                                     for (u = 0; u < this.peaceTreatyGD.civsDemandsDefenders.size(); ++u) {
-                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iCivID == this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iCivID) {
-                                            ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i)).removeDemandOnProvince(((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get(k)).intValue());
+                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)u)).iCivID == this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iCivID) {
+                                            ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(u)).removeDemandOnProvince(((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get(k)).intValue());
                                         }
-                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iCivID != this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).isTaken) continue;
-                                        ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iVictoryPointsLeft += this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iProvinceValue;
+                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)u)).iCivID != this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).isTaken) continue;
+                                        ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)u)).iVictoryPointsLeft += this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iProvinceValue;
                                     }
                                     for (u = 0; u < this.peaceTreatyGD.civsDemandsAggressors.size(); ++u) {
-                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iCivID == this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iCivID) {
-                                            ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(i)).removeDemandOnProvince(((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get(k)).intValue());
+                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)u)).iCivID == this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iCivID) {
+                                            ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(u)).removeDemandOnProvince(((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get(k)).intValue());
                                         }
-                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iCivID != this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).isTaken) continue;
-                                        ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).iVictoryPointsLeft += this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iProvinceValue;
+                                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)u)).iCivID != this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).isTaken) continue;
+                                        ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)u)).iVictoryPointsLeft += this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iProvinceValue;
                                     }
                                     this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).isTaken = -1;
                                     this.drawProvOwners.get((int)((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get((int)k)).intValue()).iCivID = CFG.core.getProv(((Integer)((PeaceTreaty_ReleaseableVassals)((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i)).lReleasableCivs.get((int)nID)).lProvinces.get(k)).intValue()).getTrueOwnerOfProv();
@@ -1748,6 +1752,7 @@ public class PeaceTreaty_Data {
                             ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i)).removeDemandOnProvince(nProvinceID);
                             this.addProvincesLeftToTake(nProvinceID);
                         }
+                        if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iCivID != this.drawProvOwners.get((int)nProvinceID).isTaken) continue;
                         ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iVictoryPointsLeft += this.drawProvOwners.get((int)nProvinceID).iProvinceValue;
                     }
                     for (i = 0; i < this.peaceTreatyGD.civsDemandsAggressors.size(); ++i) {
@@ -1786,7 +1791,6 @@ public class PeaceTreaty_Data {
                 catch (Exception i) {
                     // empty catch block
                 }
-                this.AIUseVictoryPoints();
                 return false;
             }
             catch (Exception ex) {
@@ -1977,35 +1981,51 @@ public class PeaceTreaty_Data {
         return out;
     }
 
+    private int getCivVictoryPointsLeft(int civID) {
+        for (int i = 0; i < this.peaceTreatyGD.civsDemandsDefenders.size(); ++i) {
+            if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i)).iCivID == civID) {
+                return ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i)).iVictoryPointsLeft;
+            }
+        }
+        for (int i = 0; i < this.peaceTreatyGD.civsDemandsAggressors.size(); ++i) {
+            if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(i)).iCivID == civID) {
+                return ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(i)).iVictoryPointsLeft;
+            }
+        }
+        return 0;
+    }
+
     /**
      * Повертає список тегів формованих держав гравця, провінції яких є серед доступних у цьому мирному договорі.
      */
     public final List<String> getAvailableFormableTags(int playerCivID) {
         List<String> result = new ArrayList<String>();
-        age.of.civilizations2.jakowski.lukasz.FormableCivs_GameData prevData = CFG.formableCivs_GameData;
-        try {
-            if (CFG.core == null || playerCivID <= 0 || playerCivID >= CFG.core.getCivsSize()) return result;
-            int tagsCount = CFG.core.getCiv(playerCivID).getTagsCanFormCSize();
-            if (tagsCount <= 0 || this.provsLeftToTake.isEmpty()) return result;
+        synchronized (AIGoalManager.FORMABLE_DATA_LOCK) {
+            age.of.civilizations2.jakowski.lukasz.FormableCivs_GameData prevData = CFG.formableCivs_GameData;
+            try {
+                if (CFG.core == null || playerCivID <= 0 || playerCivID >= CFG.core.getCivsSize()) return result;
+                int tagsCount = CFG.core.getCiv(playerCivID).getTagsCanFormCSize();
+                if (tagsCount <= 0 || this.provsLeftToTake.isEmpty()) return result;
 
-            java.util.HashSet<Integer> availableSet = new java.util.HashSet<Integer>(this.provsLeftToTake);
-            for (int t = 0; t < tagsCount; t++) {
-                String tag = CFG.core.getCiv(playerCivID).getTagsCanFormC(t);
-                if (!CFG.doesNotExists_FormableCiv(tag)) continue;
-                CFG.loadFormableCiv_GameData(tag);
-                if (CFG.formableCivs_GameData == null) continue;
-                int fSize = CFG.formableCivs_GameData.getProvincesSize();
-                for (int i = 0; i < fSize; i++) {
-                    int pID = CFG.formableCivs_GameData.getProvinceID(i);
-                    if (availableSet.contains(pID) && pID >= 0 && pID < this.drawProvOwners.size() && this.drawProvOwners.get(pID).isTaken <= 0) {
-                        result.add(tag);
-                        break;
+                java.util.HashSet<Integer> availableSet = new java.util.HashSet<Integer>(this.provsLeftToTake);
+                for (int t = 0; t < tagsCount; t++) {
+                    String tag = CFG.core.getCiv(playerCivID).getTagsCanFormC(t);
+                    if (!CFG.doesNotExists_FormableCiv(tag)) continue;
+                    CFG.loadFormableCiv_GameData(tag);
+                    if (CFG.formableCivs_GameData == null) continue;
+                    int fSize = CFG.formableCivs_GameData.getProvincesSize();
+                    for (int i = 0; i < fSize; i++) {
+                        int pID = CFG.formableCivs_GameData.getProvinceID(i);
+                        if (availableSet.contains(pID) && pID >= 0 && pID < this.drawProvOwners.size() && this.drawProvOwners.get(pID).isTaken <= 0) {
+                            result.add(tag);
+                            break;
+                        }
                     }
                 }
+            } catch (Exception ignored) {
+            } finally {
+                CFG.formableCivs_GameData = prevData;
             }
-        } catch (Exception ignored) {
-        } finally {
-            CFG.formableCivs_GameData = prevData;
         }
         return result;
     }
@@ -2016,35 +2036,39 @@ public class PeaceTreaty_Data {
      */
     public final int takeFormableProvinces(int playerCivID, String formTag) {
         int count = 0;
-        age.of.civilizations2.jakowski.lukasz.FormableCivs_GameData prevData = CFG.formableCivs_GameData;
-        try {
-            if (CFG.core == null || playerCivID <= 0 || formTag == null || formTag.isEmpty()) return 0;
-            CFG.loadFormableCiv_GameData(formTag);
-            if (CFG.formableCivs_GameData == null) return 0;
+        synchronized (AIGoalManager.FORMABLE_DATA_LOCK) {
+            age.of.civilizations2.jakowski.lukasz.FormableCivs_GameData prevData = CFG.formableCivs_GameData;
+            try {
+                if (CFG.core == null || playerCivID <= 0 || formTag == null || formTag.isEmpty()) return 0;
+                CFG.loadFormableCiv_GameData(formTag);
+                if (CFG.formableCivs_GameData == null) return 0;
 
-            java.util.HashSet<Integer> needed = new java.util.HashSet<Integer>();
-            int fSize = CFG.formableCivs_GameData.getProvincesSize();
-            for (int i = 0; i < fSize; i++) {
-                needed.add(CFG.formableCivs_GameData.getProvinceID(i));
-            }
-
-            List<Integer> candidates = new ArrayList<Integer>();
-            for (int i = 0; i < this.provsLeftToTake.size(); i++) {
-                int pID = this.provsLeftToTake.get(i);
-                if (needed.contains(pID) && pID >= 0 && pID < this.drawProvOwners.size() && this.drawProvOwners.get(pID).isTaken <= 0) {
-                    candidates.add(pID);
+                java.util.HashSet<Integer> needed = new java.util.HashSet<Integer>();
+                int fSize = CFG.formableCivs_GameData.getProvincesSize();
+                for (int i = 0; i < fSize; i++) {
+                    needed.add(CFG.formableCivs_GameData.getProvinceID(i));
                 }
-            }
 
-            for (int pID : candidates) {
-                if (this.takeProvince(pID, playerCivID, playerCivID)) {
-                    count++;
+                List<Integer> candidates = new ArrayList<Integer>();
+                for (int i = 0; i < this.provsLeftToTake.size(); i++) {
+                    int pID = this.provsLeftToTake.get(i);
+                    if (needed.contains(pID) && pID >= 0 && pID < this.drawProvOwners.size() && this.drawProvOwners.get(pID).isTaken <= 0) {
+                        candidates.add(pID);
+                    }
                 }
+
+                for (int pID : candidates) {
+                    if (pID >= 0 && pID < this.drawProvOwners.size() && this.drawProvOwners.get(pID).isTaken <= 0) {
+                        if (this.takeProvince(pID, playerCivID, playerCivID)) {
+                            count++;
+                        }
+                    }
+                }
+            } catch (Exception ex) {
+                CFG.exceptionStack((Throwable)ex);
+            } finally {
+                CFG.formableCivs_GameData = prevData;
             }
-        } catch (Exception ex) {
-            CFG.exceptionStack((Throwable)ex);
-        } finally {
-            CFG.formableCivs_GameData = prevData;
         }
         return count;
     }

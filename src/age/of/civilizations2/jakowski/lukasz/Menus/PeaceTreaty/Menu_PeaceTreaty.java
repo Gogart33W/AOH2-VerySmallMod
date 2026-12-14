@@ -161,13 +161,17 @@ public class Menu_PeaceTreaty extends Menu {
         this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, menuElements);
 
         try {
-            int playerCivID = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
-            int capID = CFG.core.getCiv(playerCivID).getCapitalProvID();
-            String capName = (capID >= 0 && CFG.core.getProv(capID) != null) ? CFG.core.getProv(capID).getName() : "";
-            this.sScore = GameCalendar.getCurrDate() + (capName.isEmpty() ? "" : (" - " + capName));
-            CFG.glyphLay.setText(CFG.fontMain.get(0), this.sScore);
-            this.iScoreWidth = (int)CFG.glyphLay.width;
-        } catch (IndexOutOfBoundsException ex) {
+            if (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null) {
+                int playerCivID = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+                if (playerCivID > 0 && playerCivID < CFG.core.getCivsSize() && CFG.core.getCiv(playerCivID) != null) {
+                    int capID = CFG.core.getCiv(playerCivID).getCapitalProvID();
+                    String capName = (capID >= 0 && CFG.core.getProv(capID) != null) ? CFG.core.getProv(capID).getName() : "";
+                    this.sScore = GameCalendar.getCurrDate() + (capName.isEmpty() ? "" : (" - " + capName));
+                    CFG.glyphLay.setText(CFG.fontMain.get(0), this.sScore);
+                    this.iScoreWidth = (int)CFG.glyphLay.width;
+                }
+            }
+        } catch (Exception ex) {
             this.sScore = "";
             this.iScoreWidth = 0;
         }

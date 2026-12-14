@@ -142,7 +142,6 @@ extends Menu {
 
     public Menu_InGame_Civ_Actions() {
         int i;
-        age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.syncAllVassals();
         ArrayList<MenuElemUI> menuElems = new ArrayList<MenuElemUI>();
         int menuW = Menu_InGame_Civ.getMenuCivInfoWidth();
         int nPosY = 0;
@@ -2220,7 +2219,11 @@ extends Menu {
             });
             nPosY += tempElemH;
         }
-        if (!isRebels && CFG.getActiveCivInfoId() > 0 && CFG.getActiveCivInfoId() != CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId()) {
+        int actorCivCheck = (!CFG.SPECTATOR_MODE && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null)
+                ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
+        if (!isRebels && actorCivCheck > 0 && CFG.getActiveCivInfoId() > 0 && CFG.getActiveCivInfoId() != actorCivCheck
+                && CFG.core.getCiv(CFG.getActiveCivInfoId()).getPuppetOfCiv() != actorCivCheck
+                && !CFG.core.getCivsInAlliance(actorCivCheck, CFG.getActiveCivInfoId())) {
             final int targetCivID = CFG.getActiveCivInfoId();
             final boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
             int cdLeft = EmpireStabilityManager.getDestabilizeCooldownLeft(targetCivID);
@@ -2247,7 +2250,11 @@ extends Menu {
 
                 @Override
                 public boolean getIsClickable() {
+                    if (CFG.SPECTATOR_MODE || CFG.core.getPlayer(CFG.PLAYER_TURN_ID) == null) return false;
                     int actor = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+                    if (actor <= 0 || actor == targetCivID) return false;
+                    if (CFG.core.getCiv(targetCivID).getPuppetOfCiv() == actor) return false;
+                    if (CFG.core.getCivsInAlliance(actor, targetCivID)) return false;
                     return EmpireStabilityManager.getDestabilizeCooldownLeft(targetCivID) == 0
                             && CFG.core.getCiv(actor).getGold() >= EmpireStabilityManager.getDestabilizeGoldCost(targetCivID)
                             && CFG.core.getCiv(actor).getDiploPoints() >= EmpireStabilityManager.getDestabilizeDiploCost();

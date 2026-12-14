@@ -715,18 +715,11 @@ extends Menu {
 
             @Override
             public Color getColor(boolean isActive) {
-                try {
-                    int pCiv = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null) ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
-                    if (pCiv > 0 && CFG.core.getCiv(pCiv) != null) {
-                        EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(pCiv);
-                        if (stats.isOverextended) {
-                            if (stats.overPct >= 40) {
-                                return CFG.COLOR_NEGATIVE_2;
-                            }
-                            return CFG.COLOR_GOLD;
-                        }
+                if (cachedEmpireOverextended) {
+                    if (cachedEmpireOverPct >= 40) {
+                        return CFG.COLOR_NEGATIVE_2;
                     }
-                } catch (Exception ignored) {
+                    return CFG.COLOR_GOLD;
                 }
                 return super.getColor(isActive);
             }
@@ -1245,6 +1238,9 @@ extends Menu {
         this.updateEmpireIndicatorText(true);
     }
 
+    private boolean cachedEmpireOverextended = false;
+    private int cachedEmpireOverPct = 0;
+
     private void updateEmpireIndicatorText(boolean force) {
         if (this.getMenuElemsSize() <= 15) {
             return;
@@ -1266,6 +1262,8 @@ extends Menu {
             this.empireStatsCacheProvs = numProvs;
 
             EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(pCiv);
+            this.cachedEmpireOverextended = stats.isOverextended;
+            this.cachedEmpireOverPct = stats.overPct;
             boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
             if (stats.isOverextended) {
                 this.getMenuElem(15).setTextE((isUkr ? "Перенапр.: " : "Overext.: ") + stats.govLoad + "/" + stats.capacity + " (+" + stats.overPct + "%)");
@@ -1334,7 +1332,6 @@ extends Menu {
         }
         int n = nElemWidthID = this.getMenuElem(10).getVisibleE() ? 10 : 3;
         this.updateEmpireIndicatorText(false);
-        AutoDevelopManager.filterPlayerMessages();
         if (!MENU_AOC_1) {
             int extraW = 0;
             if (this.getMenuElemsSize() > 14) {
@@ -1375,22 +1372,29 @@ extends Menu {
         }
         oSB.setColor(Color.WHITE);
         if (AIGoalManager.highlightedGoalCivID > 0 && CFG.core != null && CFG.map != null && CFG.map.getMpS() != null) {
+            Matrix4 prevMat = null;
             try {
                 AIGoalManager.AIGoal hlGoal = AIGoalManager.getGoal(AIGoalManager.highlightedGoalCivID);
                 if (hlGoal != null && !hlGoal.targetProvIDs.isEmpty()) {
                     float sc = CFG.map.getMpS().getCurrSc();
-                    Matrix4 prevMat = oSB.getTransformMatrix().cpy();
+                    prevMat = oSB.getTransformMatrix().cpy();
                     oSB.setTransformMatrix(prevMat.cpy().scale(sc, sc, 1.0f));
                     oSB.setColor(new Color(1.0f, 0.72f, 0.10f, 0.55f));
                     for (int pID : hlGoal.targetProvIDs) {
                         if (pID >= 0 && pID < CFG.core.getProvinSize() && CFG.core.getProv(pID) != null) {
+                            if (CFG.FOG_OF_WAR > 0 && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null
+                                    && !CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getMetProv(pID)) {
+                                continue;
+                            }
                             CFG.core.getProv(pID).drawProv_ActiveProv(oSB);
                         }
                     }
-                    oSB.setTransformMatrix(prevMat);
-                    oSB.setColor(Color.WHITE);
                 }
             } catch (Exception ignored) {
+            } finally {
+                if (prevMat != null) {
+                    oSB.setTransformMatrix(prevMat);
+                }
                 oSB.setColor(Color.WHITE);
             }
         }
