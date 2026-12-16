@@ -125,6 +125,10 @@ public class GameCalendar {
                     @Override
                     public void run() {
                         try {
+                            age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Data.processPendingCoreReturns();
+                        } catch (Exception ignored) {
+                        }
+                        try {
                             age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.syncAllVassals();
                         } catch (Exception ignored) {
                         }
@@ -402,5 +406,12 @@ public class GameCalendar {
         tempDate = GameCalendar.backwardsDays(tempDate, TURNID - nTurnID);
         List<Integer> tempDateOut = GameCalendar.getNumOfDatesByTurnID(tempDate);
         return "" + (tempDateOut.get(2) > 0 ? CFG.lang.get("YearsX", tempDateOut.get(2)) + (tempDateOut.get(1) > 0 || tempDateOut.get(0) > 0 ? " " : "") : "") + (tempDateOut.get(1) > 0 ? CFG.lang.get("MonthsX", tempDateOut.get(1)) + (tempDateOut.get(0) > 0 ? " " : "") : "") + (tempDateOut.get(0) > 0 ? CFG.lang.get("DaysX", tempDateOut.get(0)) : "");
+    }
+
+    static {
+        try {
+            age.of.civilizations2.jakowski.lukasz.Menus.Options.NewGamePresetManager.loadPreset(false);
+        } catch (Exception ignored) {
+        }
     }
 }

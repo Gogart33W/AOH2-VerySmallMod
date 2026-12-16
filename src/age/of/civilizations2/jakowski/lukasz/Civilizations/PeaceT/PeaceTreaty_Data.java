@@ -258,9 +258,16 @@ public class PeaceTreaty_Data {
                 if (peacefulGoal && !isTrueOwner && !hasCore) {
                     continue;
                 }
+                boolean wildMode = EmpireStabilityManager.wildChaosMode;
                 if (hasSpecificTargets && !anyGoalTargetLeft && !isTrueOwner && !hasCore
-                        && aiGoal.personality != AIGoalManager.Personality.EXPANSIONIST) {
+                        && (!wildMode || aiGoal.personality != AIGoalManager.Personality.EXPANSIONIST)) {
                     continue;
+                }
+                if (!wildMode && !hasSpecificTargets && !isTrueOwner && !hasCore) {
+                    int maxBorderTake = Math.max(2, Math.min(5, CFG.core.getCiv(nCivID).getNumOfProvs() / 4));
+                    if (this.getDemandedProvsCount(nCivID) >= maxBorderTake) {
+                        continue;
+                    }
                 }
 
                 float dist = (capitalProv >= 0 && pID >= 0) ? Distance.getDistanceFromCapital(capitalProv, pID) : 1.0f;
@@ -360,11 +367,21 @@ public class PeaceTreaty_Data {
                 toTake.add(pID);
             }
 
-            if (lNeigh.isEmpty() || toTake.isEmpty()) {
-                this.AI_UseVictoryPoints_CivID_TakeVassal(nCivID, pointsLeft, true);
-                return;
-            }
-            if (!canTakeNieghProvince) {
+            if (lNeigh.isEmpty() || toTake.isEmpty() || !canTakeNieghProvince) {
+                if (!EmpireStabilityManager.wildChaosMode) {
+                    if (this.tryReturnThirdPartyCore(nCivID, pointsLeft)) {
+                        this.AIUseVictoryPoints();
+                        return;
+                    }
+                    if (this.tryReleaseConqueredVassal(nCivID, pointsLeft)) {
+                        this.AIUseVictoryPoints();
+                        return;
+                    }
+                    if (this.tryTakeWarReparations(nCivID, pointsLeft)) {
+                        this.AIUseVictoryPoints();
+                        return;
+                    }
+                }
                 this.AI_UseVictoryPoints_CivID_TakeVassal(nCivID, pointsLeft, true);
                 return;
             }
@@ -1993,6 +2010,182 @@ public class PeaceTreaty_Data {
             }
         }
         return 0;
+    }
+
+    private int getDemandedProvsCount(int civID) {
+        for (int i = 0; i < this.peaceTreatyGD.civsDemandsDefenders.size(); ++i) {
+            if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i)).iCivID == civID) {
+                return ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i)).lDemands.size();
+            }
+        }
+        for (int i = 0; i < this.peaceTreatyGD.civsDemandsAggressors.size(); ++i) {
+            if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(i)).iCivID == civID) {
+                return ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(i)).lDemands.size();
+            }
+        }
+        return 0;
+    }
+
+    private PeaceTreaty_Demands getDemandsObj(int civID) {
+        for (int i = 0; i < this.peaceTreatyGD.civsDemandsDefenders.size(); ++i) {
+            if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i)).iCivID == civID) {
+                return (PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i);
+            }
+        }
+        for (int i = 0; i < this.peaceTreatyGD.civsDemandsAggressors.size(); ++i) {
+            if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(i)).iCivID == civID) {
+                return (PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(i);
+            }
+        }
+        return null;
+    }
+
+    private List<PeaceTreaty_Demands> getOpposingDemandsList(int civID) {
+        for (int i = 0; i < this.peaceTreatyGD.civsDemandsDefenders.size(); ++i) {
+            if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i)).iCivID == civID) {
+                return this.peaceTreatyGD.civsDemandsAggressors;
+            }
+        }
+        for (int i = 0; i < this.peaceTreatyGD.civsDemandsAggressors.size(); ++i) {
+            if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(i)).iCivID == civID) {
+                return this.peaceTreatyGD.civsDemandsDefenders;
+            }
+        }
+        return null;
+    }
+
+    private static class PendingCoreReturn {
+        final int provID;
+        final int loserCivID;
+        final int thirdCivID;
+        final int winnerCivID;
+        final int createdTurn;
+
+        PendingCoreReturn(int p, int l, int t, int w, int turn) {
+            this.provID = p;
+            this.loserCivID = l;
+            this.thirdCivID = t;
+            this.winnerCivID = w;
+            this.createdTurn = turn;
+        }
+    }
+
+    private static final java.util.concurrent.CopyOnWriteArrayList<PendingCoreReturn> pendingCoreReturns = new java.util.concurrent.CopyOnWriteArrayList<PendingCoreReturn>();
+
+    public static void processPendingCoreReturns() {
+        try {
+            if (CFG.core == null || pendingCoreReturns.isEmpty()) return;
+            for (PendingCoreReturn entry : pendingCoreReturns) {
+                if (age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID - entry.createdTurn > 15) {
+                    pendingCoreReturns.remove(entry);
+                    continue;
+                }
+                if (entry.provID < 0 || entry.provID >= CFG.core.getProvinSize() || CFG.core.getProv(entry.provID) == null) {
+                    pendingCoreReturns.remove(entry);
+                    continue;
+                }
+                if (entry.thirdCivID <= 0 || entry.thirdCivID >= CFG.core.getCivsSize() || CFG.core.getCiv(entry.thirdCivID) == null
+                        || CFG.core.getCiv(entry.thirdCivID).getNumOfProvs() <= 0) {
+                    pendingCoreReturns.remove(entry);
+                    continue;
+                }
+                if (CFG.core.getProv(entry.provID).getTrueOwnerOfProv() == entry.loserCivID
+                        && !CFG.core.getCivsAtWar(entry.winnerCivID, entry.loserCivID)) {
+                    int loserArmy = CFG.core.getProv(entry.provID).getArmyCivID1(entry.loserCivID);
+                    if (loserArmy > 0) {
+                        CFG.core.getProv(entry.provID).updateArmy4(entry.loserCivID, 0);
+                    }
+                    CFG.core.getProv(entry.provID).setTrueOwnerOfProv(entry.thirdCivID);
+                    CFG.core.getProv(entry.provID).setCivId(entry.thirdCivID, false);
+                    CFG.core.getProv(entry.provID).setRevRisk(0.0f);
+                    float rel = CFG.core.getCiv(entry.thirdCivID).getRelationD(entry.winnerCivID);
+                    CFG.core.getCiv(entry.thirdCivID).setRelationD(entry.winnerCivID, Math.min(100.0f, rel + 25.0f));
+                    CFG.core.buildCivilizationRegions(entry.loserCivID);
+                    CFG.core.buildCivilizationRegions(entry.thirdCivID);
+                    CFG.core.buildCivilizationsRegions_TextOver(entry.loserCivID);
+                    CFG.core.buildCivilizationsRegions_TextOver(entry.thirdCivID);
+                    pendingCoreReturns.remove(entry);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private boolean tryReturnThirdPartyCore(int winnerCivID, int pointsLeft) {
+        try {
+            PeaceTreaty_Demands winDemands = this.getDemandsObj(winnerCivID);
+            if (winDemands == null || pointsLeft <= 0) return false;
+            for (int i = 0; i < this.provsLeftToTake.size(); i++) {
+                int pID = this.provsLeftToTake.get(i);
+                if (pID < 0 || pID >= this.drawProvOwners.size() || CFG.core.getProv(pID) == null) continue;
+                int cost = this.drawProvOwners.get(pID).iProvinceValue;
+                if (cost <= 0 || pointsLeft < cost) continue;
+                int loserCivID = CFG.core.getProv(pID).getTrueOwnerOfProv();
+                if (loserCivID <= 0 || loserCivID == winnerCivID) continue;
+                if (CFG.core.getProv(pID).getCores() == null) continue;
+                int cSize = CFG.core.getProv(pID).getCores().getCivsSize();
+                for (int c = 0; c < cSize; c++) {
+                    int thirdCiv = CFG.core.getProv(pID).getCores().getCivID(c);
+                    if (thirdCiv > 0 && thirdCiv != winnerCivID && thirdCiv != loserCivID
+                            && thirdCiv < CFG.core.getCivsSize() && CFG.core.getCiv(thirdCiv) != null
+                            && CFG.core.getCiv(thirdCiv).getNumOfProvs() > 0
+                            && !CFG.core.getCivsAtWar(winnerCivID, thirdCiv)
+                            && CFG.core.getCiv(winnerCivID).getRelationD(thirdCiv) >= -20.0f) {
+                        winDemands.iVictoryPointsLeft -= cost;
+                        this.drawProvOwners.get(pID).isTaken = winnerCivID;
+                        this.drawProvOwners.get(pID).iCivID = thirdCiv;
+                        this.removeProvincesLeftToTake(pID);
+                        pendingCoreReturns.add(new PendingCoreReturn(pID, loserCivID, thirdCiv, winnerCivID, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private boolean tryReleaseConqueredVassal(int winnerCivID, int pointsLeft) {
+        try {
+            List<PeaceTreaty_Demands> opp = this.getOpposingDemandsList(winnerCivID);
+            if (opp == null) return false;
+            for (int i = 0; i < opp.size(); i++) {
+                PeaceTreaty_Demands loserD = opp.get(i);
+                if (loserD == null || loserD.lReleasableCivs == null) continue;
+                for (int j = 0; j < loserD.lReleasableCivs.size(); j++) {
+                    PeaceTreaty_ReleaseableVassals rv = loserD.lReleasableCivs.get(j);
+                    if (rv != null && rv.iReleasesToCivID <= 0 && rv.getScoreValue() <= pointsLeft) {
+                        int res = this.takeReleaseVassal(loserD.iCivID, rv.iCivID, winnerCivID, winnerCivID);
+                        if (res == winnerCivID) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private boolean tryTakeWarReparations(int winnerCivID, int pointsLeft) {
+        try {
+            List<PeaceTreaty_Demands> opp = this.getOpposingDemandsList(winnerCivID);
+            if (opp == null) return false;
+            for (int i = 0; i < opp.size(); i++) {
+                PeaceTreaty_Demands loserD = opp.get(i);
+                if (loserD != null && loserD.iPaysWarReparationsToCivID == 0) {
+                    int cost = this.getWarReparation_Cost(loserD.iCivID);
+                    if (pointsLeft >= cost) {
+                        int res = this.takeWarReparations(loserD.iCivID, winnerCivID, winnerCivID);
+                        if (res == winnerCivID) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     /**

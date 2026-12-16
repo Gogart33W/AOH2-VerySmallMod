@@ -194,6 +194,23 @@ public class AIGoalManager {
                                     missing.add(pID);
                                 }
                             }
+                            if (totalReq > 0 && missing.isEmpty()) {
+                                if (age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.canFormCivWithVassals(civID, tag, false)) {
+                                    final int fCiv = civID;
+                                    final String fTag = tag;
+                                    if (com.badlogic.gdx.Gdx.app != null) {
+                                        com.badlogic.gdx.Gdx.app.postRunnable(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.formCivForAI(fCiv, fTag);
+                                            }
+                                        });
+                                    }
+                                    goal.goalType = GoalType.DEVELOP_ECONOMY;
+                                    civGoals.put(civID, goal);
+                                    return goal;
+                                }
+                            }
                             if (totalReq > 0 && !missing.isEmpty()) {
                                 float ratio = (float)owned / (float)totalReq;
                                 if (ratio >= 0.25f && ratio > bestRatio) {
@@ -338,6 +355,24 @@ public class AIGoalManager {
                 }
             } else if (goal.goalType == GoalType.FORM_CIVILIZATION || goal.goalType == GoalType.CONQUER_CLAIMS) {
                 if (goal.targetProvIDs.isEmpty()) return;
+                // Якщо ШІ вже зібрав усі потрібні землі для формування — формує державу!
+                if (goal.goalType == GoalType.FORM_CIVILIZATION && !goal.formTargetTag.isEmpty()) {
+                    if (age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.canFormCivWithVassals(civID, goal.formTargetTag, true)) {
+                        final int fCiv = civID;
+                        final String fTag = goal.formTargetTag;
+                        if (com.badlogic.gdx.Gdx.app != null) {
+                            com.badlogic.gdx.Gdx.app.postRunnable(new Runnable() {
+                                @Override
+                                public void run() {
+                                    age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.formCivForAI(fCiv, fTag);
+                                }
+                            });
+                        }
+                        goal.goalType = GoalType.DEVELOP_ECONOMY;
+                        goal.targetProvIDs.clear();
+                        return;
+                    }
+                }
                 // Знаходимо доступну ціль серед бажаних провінцій (не союзник, без перемир'я і без таймауту)
                 long myPower = getTotalBlocPower(civID);
                 int targetOwner = -1;

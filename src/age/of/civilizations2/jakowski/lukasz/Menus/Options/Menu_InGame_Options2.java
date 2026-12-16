@@ -199,6 +199,8 @@ public class Menu_InGame_Options2 extends Menu {
 
         // 10. Тумблер Дикого режиму (хаос / реалізм)
         menuElements.add(new Button_Classic_LR_Main(null, -1, buttonX, 0, buttonW, buttonH, true));
+        // 11. Зберегти поточні налаштування сценарію як пресет для нових ігор
+        menuElements.add(new Button_Classic_LR_Main(null, -1, buttonX, 0, buttonW, buttonH, true));
 
         // Вертикальне розташування елементів по центру екрана
         int tempElementHeight = 0;
@@ -211,7 +213,7 @@ public class Menu_InGame_Options2 extends Menu {
             tempY += menuElements.get(i).getHeightE() + CFG.PADD;
         }
 
-        // 11. Прозорий клікабельний фон для закриття по кліку повз меню
+        // 12. Прозорий клікабельний фон для закриття по кліку повз меню
         menuElements.add(new Button_Transparent(0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, true));
 
         this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, menuElements);
@@ -236,6 +238,9 @@ public class Menu_InGame_Options2 extends Menu {
                 isUkr
                         ? (wild ? "[ВКЛ] Дикий режим (Хаос)" : "[ВИКЛ] Дикий режим (Реалізм)")
                         : (wild ? "[ON] Wild Chaos Mode" : "[OFF] Wild Chaos Mode (Realistic)")
+        );
+        this.getMenuElem(11).setTextE(
+                isUkr ? "Зберегти пресет нової гри" : "Save New Game Preset"
         );
     }
 
@@ -330,6 +335,10 @@ public class Menu_InGame_Options2 extends Menu {
                 break;
             }
             case 11: {
+                NewGamePresetManager.savePreset(true);
+                break;
+            }
+            case 12: {
                 CFG.menus.setVisible_InGame_Options(false);
                 break;
             }
