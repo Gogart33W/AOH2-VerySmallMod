@@ -51,6 +51,7 @@ public class Menu_InGame_EmpireStability extends Menu {
     private int idCloseBtnBottom = -1;
     private int idMapModeBtn = -1;
     private int idFilterBtn = -1;
+    private int idModeToggleBtn = -1;
     private int idHoverInfoBtn = -1;
     private final int[] idDecBtns = new int[]{-1, -1, -1, -1};
     private final List<Integer> lProvIDs = new ArrayList<Integer>();
@@ -178,7 +179,19 @@ public class Menu_InGame_EmpireStability extends Menu {
         );
         menuElements.add(closeTop);
         this.idCloseBtnTop = menuElements.size() - 1;
-        curY += btnH + CFG.PADD * 2;
+        curY += btnH + CFG.PADD;
+
+        boolean wild = EmpireStabilityManager.wildChaosMode;
+        PanelButton modeBtn = new PanelButton(
+                isUkr
+                        ? (wild ? "[ВКЛ] Дикий режим (максимум воєн і хардкорних бунтів)" : "[ВИКЛ] Дикий режим (Реалістичний баланс)")
+                        : (wild ? "[ON] Wild Chaos Mode (Max Wars & Hardcore Unrest)" : "[OFF] Wild Chaos Mode (Realistic Balance)"),
+                -1, btnX, curY, btnW, btnH * 4 / 5, true,
+                wild ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_POSITIVE
+        );
+        menuElements.add(modeBtn);
+        this.idModeToggleBtn = menuElements.size() - 1;
+        curY += btnH * 4 / 5 + CFG.PADD * 2;
 
         if (pCiv > 0 && CFG.core.getCiv(pCiv) != null) {
             final int civID = pCiv;
@@ -536,6 +549,11 @@ public class Menu_InGame_EmpireStability extends Menu {
         if (iID == this.idMapModeBtn) {
             stabilityMapMode = !stabilityMapMode;
             CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
+            this.rebuild();
+            return;
+        }
+        if (iID == this.idModeToggleBtn) {
+            EmpireStabilityManager.toggleWildChaosMode();
             this.rebuild();
             return;
         }

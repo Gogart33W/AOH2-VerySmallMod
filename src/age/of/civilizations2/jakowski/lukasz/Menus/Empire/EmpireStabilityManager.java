@@ -43,6 +43,10 @@ public class EmpireStabilityManager {
     public static final int DEC_INTEGRATION = 1;
     public static final int DEC_PACIFICATION = 2;
     public static final int DEC_CONCESSIONS = 3;
+
+    /** false = реалістичний збалансований режим (за замовч.); true = дикий хардкорний режим */
+    public static volatile boolean wildChaosMode = false;
+    private static volatile boolean modeLoaded = false;
     private static final Object BASELINE_LOCK = new Object();
     private static volatile String loadedBaselineKey = "";
     private static volatile String cachedScenarioKey = "";
@@ -63,35 +67,88 @@ public class EmpireStabilityManager {
     }
 
     static {
+        loadModeConfig();
         applyBalanceValues();
     }
 
+    public static void loadModeConfig() {
+        if (modeLoaded) return;
+        modeLoaded = true;
+        try {
+            File f = new File("empire_mode.cfg");
+            if (!f.exists()) return;
+            BufferedReader r = new BufferedReader(new FileReader(f));
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.startsWith("wildChaosMode=")) {
+                    wildChaosMode = Boolean.parseBoolean(line.substring(14).trim());
+                }
+            }
+            r.close();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static void saveModeConfig() {
+        try {
+            FileWriter w = new FileWriter("empire_mode.cfg");
+            w.write("wildChaosMode=" + wildChaosMode + "\n");
+            w.close();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static void toggleWildChaosMode() {
+        wildChaosMode = !wildChaosMode;
+        saveModeConfig();
+        applyBalanceValues();
+        try {
+            boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+            String msg = wildChaosMode
+                    ? (isUkr ? "Увімкнено ДИКИЙ РЕЖИМ: максимум воєн і хардкорних повстань!" : "WILD CHAOS MODE enabled: intense wars & hardcore rebellions!")
+                    : (isUkr ? "Увімкнено РЕАЛІСТИЧНИЙ РЕЖИМ: спокійні війни та чесні повстання." : "REALISTIC MODE enabled: balanced wars & fair rebellions.");
+            CFG.toastM.addM(msg, wildChaosMode ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_POSITIVE);
+            CFG.toastM.setTimeInView(4000);
+            CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
+        } catch (Exception ignored) {
+        }
+    }
+
     /**
-     * Застосовує збалансовані пороги асиміляції та реалістичних національно-визвольних повстань.
+     * Застосовує пороги асиміляції та повстань відповідно до обраного режиму (Реалістичний або Дикий).
      */
     public static void applyBalanceValues() {
+        loadModeConfig();
         try {
             if (GameValues.gvAssimilate != null) {
-                // Асиміляція стає дорожчою на відстані та при великій кількості провінцій одночасно
-                GameValues.gvAssimilate.COST_OF_ASSIMILATE_MODIFIER_DISTANCE = 2.5f;
-                GameValues.gvAssimilate.COST_OF_ASSIMILATE_MODIFIER_CIV_ASSIMILATION_IN_PROGRESS = 0.20f;
-                GameValues.gvAssimilate.ASSIMILATION_INSTABILITY_PENALTY = 0.45f;
-                GameValues.gvAssimilate.ASSIMILATION_REVOLUTION_RISK_PENALTY = 0.20f;
-                GameValues.gvAssimilate.ASSIMILATION_FINAL_MULTIPLIER = 0.55f;
+                GameValues.gvAssimilate.COST_OF_ASSIMILATE_MODIFIER_DISTANCE = wildChaosMode ? 2.5f : 1.8f;
+                GameValues.gvAssimilate.COST_OF_ASSIMILATE_MODIFIER_CIV_ASSIMILATION_IN_PROGRESS = wildChaosMode ? 0.20f : 0.14f;
+                GameValues.gvAssimilate.ASSIMILATION_INSTABILITY_PENALTY = wildChaosMode ? 0.45f : 0.35f;
+                GameValues.gvAssimilate.ASSIMILATION_REVOLUTION_RISK_PENALTY = wildChaosMode ? 0.20f : 0.15f;
+                GameValues.gvAssimilate.ASSIMILATION_FINAL_MULTIPLIER = wildChaosMode ? 0.55f : 0.72f;
             }
             if (GameValues.gvRebels != null) {
-                // Повстають насамперед нестабільні та нещодавно приєднані землі (за ядрами та історичними тегами)
-                GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_HAPPINESS_BELOW = 0.48f;
-                GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_STABILITY_BELOW = 0.65f;
-                GameValues.gvRebels.START_UPRAISE_IGNITE_REV_RISK_VALUE = 0.72f;
-                GameValues.gvRebels.START_UPRAISE_IGNITE_RANDOM_CHANCE_100 = 24;
-                GameValues.gvRebels.START_UPRAISE_MIN_REV_RISK_IN_PROVINCE_TO_JOIN = 0.38f;
-                GameValues.gvRebels.UPDATE_IGNITE_EVERY_X_TURNS = 16;
+                if (wildChaosMode) {
+                    GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_HAPPINESS_BELOW = 0.48f;
+                    GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_STABILITY_BELOW = 0.65f;
+                    GameValues.gvRebels.START_UPRAISE_IGNITE_REV_RISK_VALUE = 0.72f;
+                    GameValues.gvRebels.START_UPRAISE_IGNITE_RANDOM_CHANCE_100 = 24;
+                    GameValues.gvRebels.START_UPRAISE_MIN_REV_RISK_IN_PROVINCE_TO_JOIN = 0.38f;
+                    GameValues.gvRebels.UPDATE_IGNITE_EVERY_X_TURNS = 16;
+                    GameValues.gvRebels.CIVIL_WAR_PROVINCES_REV_RISK = 0.90f;
+                } else {
+                    GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_HAPPINESS_BELOW = 0.35f;
+                    GameValues.gvRebels.RISE_REVOLT_RISK_IN_PROVINCE_IF_STABILITY_BELOW = 0.50f;
+                    GameValues.gvRebels.START_UPRAISE_IGNITE_REV_RISK_VALUE = 0.85f;
+                    GameValues.gvRebels.START_UPRAISE_IGNITE_RANDOM_CHANCE_100 = 12;
+                    GameValues.gvRebels.START_UPRAISE_MIN_REV_RISK_IN_PROVINCE_TO_JOIN = 0.55f;
+                    GameValues.gvRebels.UPDATE_IGNITE_EVERY_X_TURNS = 24;
+                    GameValues.gvRebels.CIVIL_WAR_PROVINCES_REV_RISK = 0.95f;
+                }
                 GameValues.gvRebels.REBELS_WON_MAX_REV_RISK = 0.0f;
                 GameValues.gvRebels.REBELS_WON_MIN_HAPPINESS = 0.72f;
                 GameValues.gvRebels.UPRISING_FROM_CORES_CHANCE_100 = 100;
                 GameValues.gvRebels.UPRISING_FROM_SUGGESTED_CIVS_CHANCE_100 = 100;
-                GameValues.gvRebels.CIVIL_WAR_PROVINCES_REV_RISK = 0.90f;
             }
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
@@ -666,10 +723,23 @@ public class EmpireStabilityManager {
         boolean poorLiving = avgHappi < 0.62f;
 
         if (!isOverextended && !poorLiving && subjugatedRatio < 0.35f) {
+            if (!wildChaosMode) {
+                for (int i = 0; i < numProvs; i++) {
+                    int pID = CFG.core.getCiv(civID).getProvID(i);
+                    if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                    boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
+                    if (hasCore && CFG.core.getProv(pID).getProviStability() >= 0.98f && CFG.core.getProv(pID).getRevRisk() > 0.0f) {
+                        CFG.core.getProv(pID).setRevRisk(0.0f);
+                    }
+                }
+            }
             return;
         }
 
-        float empirePressure = Math.min(1.5f, overRatio * 0.50f) + subjugatedRatio * 0.35f + (atWar ? 0.12f : 0.0f);
+        float effectiveOverRatio = wildChaosMode ? overRatio : Math.max(0.0f, overRatio - 0.10f);
+        float empirePressure = Math.min(1.5f, effectiveOverRatio * (wildChaosMode ? 0.50f : 0.30f))
+                + subjugatedRatio * (wildChaosMode ? 0.35f : 0.20f)
+                + (atWar ? (wildChaosMode ? 0.12f : 0.06f) : 0.0f);
 
         for (int i = 0; i < numProvs; i++) {
             int pID = CFG.core.getCiv(civID).getProvID(i);
@@ -690,6 +760,22 @@ public class EmpireStabilityManager {
             float happi = CFG.core.getProv(pID).getHappi();
             float revRisk = CFG.core.getProv(pID).getRevRisk();
             boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
+
+            // У звичайному режимі повністю асимільовані рідні провінції (>= 98% стабільності + ядро) НІКОЛИ не повстають!
+            if (!wildChaosMode && hasCore && stab >= 0.98f) {
+                if (revRisk > 0.0f) {
+                    CFG.core.getProv(pID).setRevRisk(0.0f);
+                }
+                continue;
+            }
+
+            // М'який буфер +10% перенапруження у звичайному режимі для стабільних земель
+            if (!wildChaosMode && overRatio <= 0.10f && !poorLiving && stab >= 0.70f) {
+                if (revRisk > 0.0f) {
+                    CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, revRisk - 0.010f));
+                }
+                continue;
+            }
 
             // Перевіряємо, чи провінція має переважно іншу релігію через найбільшу меншину
             boolean diffReligion = false;
@@ -778,18 +864,18 @@ public class EmpireStabilityManager {
             }
 
             // 1. Падіння щастя при перенапруженні та опорі поневолених народів
-            if (isOverextended && (stab < 0.85f || !hasCore || fCore || diffReligion)) {
-                float happiDrain = (0.002f + Math.min(0.8f, overRatio) * 0.003f) * localUnrestFactor;
-                happiDrain = Math.min(0.015f, happiDrain);
+            if (isOverextended && effectiveOverRatio > 0.0f && (stab < 0.85f || !hasCore || fCore || diffReligion)) {
+                float happiDrain = (wildChaosMode ? (0.002f + Math.min(0.8f, overRatio) * 0.003f) : (0.0008f + Math.min(0.6f, effectiveOverRatio) * 0.0015f)) * localUnrestFactor;
+                happiDrain = Math.min(wildChaosMode ? 0.015f : 0.006f, happiDrain);
                 CFG.core.getProv(pID).setHappi(Math.max(0.05f, happi - happiDrain));
             }
 
             // 2. Поступове зростання ризику повстання (revRisk)
-            float riskGain = (0.003f + Math.min(1.0f, empirePressure) * 0.009f) * localUnrestFactor * (1.0f - garrisonSuppression);
+            float riskGain = (wildChaosMode ? (0.003f + Math.min(1.0f, empirePressure) * 0.009f) : (0.0012f + Math.min(1.0f, empirePressure) * 0.0045f)) * localUnrestFactor * (1.0f - garrisonSuppression);
             if (poorLiving || happi < 0.52f) {
-                riskGain *= 1.4f;
+                riskGain *= wildChaosMode ? 1.4f : 1.2f;
             }
-            riskGain = Math.min(0.025f, riskGain);
+            riskGain = Math.min(wildChaosMode ? 0.025f : 0.008f, riskGain);
 
             if (riskGain > 0.0005f) {
                 CFG.core.getProv(pID).setRevRisk(Math.min(1.0f, revRisk + riskGain));

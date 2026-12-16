@@ -241,8 +241,11 @@ public class AIGoalManager {
                 return goal;
             }
 
-            // 3. Експансія / претензії (якщо характер агресивний або збалансований і є запас ліміту)
-            if ((goal.personality == Personality.EXPANSIONIST || goal.personality == Personality.BALANCED)
+            // 3. Експансія / претензії (якщо характер агресивний або збалансований, є запас ліміту і дозволяє агресивність ШІ)
+            boolean allowClaims = EmpireStabilityManager.wildChaosMode
+                    || GameCalendar.AI_AGGRESSIVENESS >= 0.35f
+                    || (goal.personality == Personality.EXPANSIONIST && GameCalendar.AI_AGGRESSIVENESS > 0.0f);
+            if (allowClaims && (goal.personality == Personality.EXPANSIONIST || goal.personality == Personality.BALANCED)
                     && stats.govLoad < (int)(stats.capacity * 0.90f)) {
                 List<Integer> claims = findNeighborTargetProvinces(civID, goal.personality == Personality.EXPANSIONIST ? 5 : 3);
                 if (!claims.isEmpty()) {
@@ -390,20 +393,35 @@ public class AIGoalManager {
                     return;
                 }
 
+                boolean wild = EmpireStabilityManager.wildChaosMode;
+                if (!wild && GameCalendar.AI_AGGRESSIVENESS <= 0.0f) {
+                    return;
+                }
+
                 if (rel > -25.0f) {
-                    CFG.core.getCiv(civID).setRelationD(targetOwner, Math.max(-100.0f, rel - 8.0f));
-                    CFG.core.getCiv(targetOwner).setRelationD(civID, Math.max(-100.0f, CFG.core.getCiv(targetOwner).getRelationD(civID) - 8.0f));
+                    float drop = wild ? 8.0f : (8.0f * Math.min(1.0f, GameCalendar.AI_AGGRESSIVENESS));
+                    if (wild || CFG.oR.nextInt(100) < 30) {
+                        CFG.core.getCiv(civID).setRelationD(targetOwner, Math.max(-100.0f, rel - drop));
+                        CFG.core.getCiv(targetOwner).setRelationD(civID, Math.max(-100.0f, CFG.core.getCiv(targetOwner).getRelationD(civID) - drop));
+                    }
                 }
 
                 if (CFG.core.getCivTruce(civID, targetOwner) > 0) return;
                 Integer lastWar = lastWarTurnByCiv.get(civID);
-                if (lastWar != null && (GameCalendar.TURNID - lastWar) < 35) return;
+                int minWarCooldown = wild
+                        ? 35
+                        : Math.max(35, (int)(55.0f / Math.max(0.05f, GameCalendar.AI_AGGRESSIVENESS)));
+                if (lastWar != null && (GameCalendar.TURNID - lastWar) < minWarCooldown) return;
+
+                int warChance1000 = wild
+                        ? 300
+                        : Math.max(1, Math.min(250, Math.round(60.0f * GameCalendar.AI_AGGRESSIVENESS)));
 
                 if (GameCalendar.TURNID > CFG.WAR_CANT_BE_DECLARED_IN_FIRST_X_TURNS
                         && (double)myPower >= (double)theirPower * 1.35
                         && CFG.core.getCiv(civID).getNumberOfUnits() >= Math.max(1200, (int)(CFG.core.getCiv(targetOwner).getNumberOfUnits() * 1.25f))
                         && rel <= 0.0f
-                        && CFG.oR.nextInt(100) < 30) {
+                        && CFG.oR.nextInt(1000) < warChance1000) {
                     lastWarTurnByCiv.put(civID, GameCalendar.TURNID);
                     warBackoffUntil.put(civID + "_" + targetOwner, GameCalendar.TURNID + 80);
                     final int finalTargetOwner = targetOwner;

@@ -197,6 +197,9 @@ public class Menu_InGame_Options2 extends Menu {
             menuElements.add(new Button_Classic_OR("Age of History 2: Definitive Edition", null, -1, buttonX, 0, buttonW, buttonH, true));
         }
 
+        // 10. Тумблер Дикого режиму (хаос / реалізм)
+        menuElements.add(new Button_Classic_LR_Main(null, -1, buttonX, 0, buttonW, buttonH, true));
+
         // Вертикальне розташування елементів по центру екрана
         int tempElementHeight = 0;
         for (int i = 0; i < menuElements.size(); ++i) {
@@ -208,7 +211,7 @@ public class Menu_InGame_Options2 extends Menu {
             tempY += menuElements.get(i).getHeightE() + CFG.PADD;
         }
 
-        // 9. Прозорий клікабельний фон для закриття по кліку повз меню
+        // 11. Прозорий клікабельний фон для закриття по кліку повз меню
         menuElements.add(new Button_Transparent(0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, true));
 
         this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, menuElements);
@@ -228,6 +231,12 @@ public class Menu_InGame_Options2 extends Menu {
         this.getMenuElem(7).setTextE(isUkr ? "Авто-розвиток провінцій" : "Auto-Develop Provinces");
         this.getMenuElem(8).setTextE(CFG.lang.get("Surrender"));
         this.getMenuElem(9).setTextE(CFG.lang.get("ExitToMainMenu"));
+        boolean wild = age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager.wildChaosMode;
+        this.getMenuElem(10).setTextE(
+                isUkr
+                        ? (wild ? "[ВКЛ] Дикий режим (Хаос)" : "[ВИКЛ] Дикий режим (Реалізм)")
+                        : (wild ? "[ON] Wild Chaos Mode" : "[OFF] Wild Chaos Mode (Realistic)")
+        );
     }
 
     @Override
@@ -316,6 +325,11 @@ public class Menu_InGame_Options2 extends Menu {
                 break;
             }
             case 10: {
+                age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager.toggleWildChaosMode();
+                this.updateLang();
+                break;
+            }
+            case 11: {
                 CFG.menus.setVisible_InGame_Options(false);
                 break;
             }
@@ -329,6 +343,9 @@ public class Menu_InGame_Options2 extends Menu {
 
     @Override
     public void setVisibleM(boolean visible) {
+        if (visible) {
+            this.updateLang();
+        }
         super.setVisibleM(visible);
         this.lTime = System.currentTimeMillis();
     }
