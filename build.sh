@@ -61,6 +61,16 @@ find "$SCRIPT_DIR/src" -name "*.java" | sed 's/^/"/;s/$/"/' > "$SOURCES_FILE"
 
 echo "Компіляція пройшла успішно!"
 
+# Патчимо Civilization.recruitArmy_AI для контролю призову ШІ гравця
+TOOLS_DIR="$SCRIPT_DIR/build/tools"
+rm -rf "$TOOLS_DIR"
+mkdir -p "$TOOLS_DIR"
+"$JAVAC_BIN" --release 8 -encoding UTF-8 -d "$TOOLS_DIR" "$SCRIPT_DIR/tools/PatchRecruitAI.java"
+(cd "$TOOLS_DIR" && $JAR_BIN -xf "$GAME_ROOT/game.jar.original" age/of/civilizations2/jakowski/lukasz/Civilization.class)
+/usr/lib/jvm/java-21-openjdk/bin/java -cp "$TOOLS_DIR" PatchRecruitAI \
+    "$TOOLS_DIR/age/of/civilizations2/jakowski/lukasz/Civilization.class" \
+    "$BUILD_DIR/age/of/civilizations2/jakowski/lukasz/Civilization.class"
+
 # Відновлюємо ванільний game.jar перед накладанням патчу, щоб уникнути нашарування
 cp -p "$GAME_ROOT/game.jar.original" "$GAME_ROOT/game.jar"
 

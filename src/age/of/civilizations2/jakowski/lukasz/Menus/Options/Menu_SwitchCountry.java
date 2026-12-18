@@ -436,6 +436,7 @@ public class Menu_SwitchCountry extends Menu {
             CFG.menus.setVisible_InGame_FlagAction(false);
             CFG.menus.setVisible_InGame_CivInfo(false);
             age.of.civilizations2.jakowski.lukasz.Menus.Empire.Menu_InGame_EmpireStability.close();
+            age.of.civilizations2.jakowski.lukasz.Menus.Empire.Menu_AIRecruitControl.close();
             age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.Menu_AutoDevelop.close();
 
             // 7. Оновлення карти й туману війни

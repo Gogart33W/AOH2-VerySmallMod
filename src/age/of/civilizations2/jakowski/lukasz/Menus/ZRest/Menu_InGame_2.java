@@ -6,7 +6,9 @@ package age.of.civilizations2.jakowski.lukasz.Menus.ZRest;
 import age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.Menu_AutoDevelop;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIGoalManager;
+import age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIRecruitManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager;
+import age.of.civilizations2.jakowski.lukasz.Menus.Empire.Menu_AIRecruitControl;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.Menu_InGame_EmpireStability;
 import age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager;
 import com.badlogic.gdx.math.Matrix4;
@@ -1332,6 +1334,7 @@ extends Menu {
         }
         int n = nElemWidthID = this.getMenuElem(10).getVisibleE() ? 10 : 3;
         this.updateEmpireIndicatorText(false);
+        Menu_AIRecruitControl.syncVisibility();
         if (!MENU_AOC_1) {
             int extraW = 0;
             if (this.getMenuElemsSize() > 14) {
@@ -1385,6 +1388,35 @@ extends Menu {
                             if (CFG.FOG_OF_WAR > 0 && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null
                                     && !CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getMetProv(pID)) {
                                 continue;
+                            }
+                            CFG.core.getProv(pID).drawProv_ActiveProv(oSB);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (prevMat != null) {
+                    oSB.setTransformMatrix(prevMat);
+                }
+                oSB.setColor(Color.WHITE);
+            }
+        }
+        if (AIRecruitManager.selectForbiddenMode && CFG.core != null && CFG.map != null && CFG.map.getMpS() != null && !CFG.SPECTATOR_MODE) {
+            Matrix4 prevMat = null;
+            try {
+                int pCiv = (CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null) ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
+                if (pCiv > 0 && pCiv < CFG.core.getCivsSize() && CFG.core.getCiv(pCiv) != null) {
+                    float sc = CFG.map.getMpS().getCurrSc();
+                    prevMat = oSB.getTransformMatrix().cpy();
+                    oSB.setTransformMatrix(prevMat.cpy().scale(sc, sc, 1.0f));
+                    int nProvs = CFG.core.getCiv(pCiv).getNumOfProvs();
+                    for (int i = 0; i < nProvs; i++) {
+                        int pID = CFG.core.getCiv(pCiv).getProvID(i);
+                        if (pID >= 0 && pID < CFG.core.getProvinSize() && CFG.core.getProv(pID) != null && !CFG.core.getProv(pID).getSeaProv()) {
+                            if (AIRecruitManager.forbiddenRecruitProvs.contains(pID)) {
+                                oSB.setColor(new Color(0.95f, 0.16f, 0.16f, 0.58f));
+                            } else {
+                                oSB.setColor(new Color(0.18f, 0.85f, 0.30f, 0.25f));
                             }
                             CFG.core.getProv(pID).drawProv_ActiveProv(oSB);
                         }
