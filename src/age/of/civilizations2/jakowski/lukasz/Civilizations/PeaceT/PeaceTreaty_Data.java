@@ -501,8 +501,76 @@ public class PeaceTreaty_Data {
         }
     }
 
+    public static volatile boolean lastTreatyExpandedAlliance = false;
+
     private final void initPeaceTreatyData(int iWarID, List<Boolean> addDefender, List<Boolean> addAggressor, boolean scoreCountDefenders) {
         try {
+            lastTreatyExpandedAlliance = false;
+            // Заборона сепаратного миру: якщо в переговорах бере участь член альянсу,
+            // увесь альянс на цій стороні війни автоматично включається в мирний договір.
+            try {
+                if (CFG.core != null && CFG.core.getWar(iWarID) != null) {
+                    int defSize = CFG.core.getWar(iWarID).getDefendersSize();
+                    java.util.HashSet<Integer> defAlliances = new java.util.HashSet<Integer>();
+                    for (int j = 0; j < defSize && j < addDefender.size(); j++) {
+                        if (addDefender.get(j)) {
+                            int cID = CFG.core.getWar(iWarID).getDefenderID(j).getCivID();
+                            if (cID > 0 && cID < CFG.core.getCivsSize() && CFG.core.getCiv(cID) != null) {
+                                int alID = CFG.core.getCiv(cID).getAlliance();
+                                if (alID > 0) defAlliances.add(alID);
+                            }
+                        }
+                    }
+                    if (!defAlliances.isEmpty()) {
+                        for (int j = 0; j < defSize && j < addDefender.size(); j++) {
+                            if (!addDefender.get(j)) {
+                                int cID = CFG.core.getWar(iWarID).getDefenderID(j).getCivID();
+                                if (cID > 0 && cID < CFG.core.getCivsSize() && CFG.core.getCiv(cID) != null) {
+                                    int alID = CFG.core.getCiv(cID).getAlliance();
+                                    int lord = CFG.core.getCiv(cID).getPuppetOfCiv();
+                                    int lordAl = (lord > 0 && lord < CFG.core.getCivsSize() && CFG.core.getCiv(lord) != null)
+                                            ? CFG.core.getCiv(lord).getAlliance() : 0;
+                                    if ((alID > 0 && defAlliances.contains(alID)) || (lordAl > 0 && defAlliances.contains(lordAl))) {
+                                        addDefender.set(j, Boolean.TRUE);
+                                        lastTreatyExpandedAlliance = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    int aggSize = CFG.core.getWar(iWarID).getAggressorsSize();
+                    java.util.HashSet<Integer> aggAlliances = new java.util.HashSet<Integer>();
+                    for (int j = 0; j < aggSize && j < addAggressor.size(); j++) {
+                        if (addAggressor.get(j)) {
+                            int cID = CFG.core.getWar(iWarID).getAggressorID(j).getCivID();
+                            if (cID > 0 && cID < CFG.core.getCivsSize() && CFG.core.getCiv(cID) != null) {
+                                int alID = CFG.core.getCiv(cID).getAlliance();
+                                if (alID > 0) aggAlliances.add(alID);
+                            }
+                        }
+                    }
+                    if (!aggAlliances.isEmpty()) {
+                        for (int j = 0; j < aggSize && j < addAggressor.size(); j++) {
+                            if (!addAggressor.get(j)) {
+                                int cID = CFG.core.getWar(iWarID).getAggressorID(j).getCivID();
+                                if (cID > 0 && cID < CFG.core.getCivsSize() && CFG.core.getCiv(cID) != null) {
+                                    int alID = CFG.core.getCiv(cID).getAlliance();
+                                    int lord = CFG.core.getCiv(cID).getPuppetOfCiv();
+                                    int lordAl = (lord > 0 && lord < CFG.core.getCivsSize() && CFG.core.getCiv(lord) != null)
+                                            ? CFG.core.getCiv(lord).getAlliance() : 0;
+                                    if ((alID > 0 && aggAlliances.contains(alID)) || (lordAl > 0 && aggAlliances.contains(lordAl))) {
+                                        addAggressor.set(j, Boolean.TRUE);
+                                        lastTreatyExpandedAlliance = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+
             this.peaceTreatyGD.iWarID = iWarID;
             this.peaceTreatyGD.WAR_TAG = CFG.core.getWar((int)iWarID).WAR_TAG;
             this.scoreCountDefenders = scoreCountDefenders;

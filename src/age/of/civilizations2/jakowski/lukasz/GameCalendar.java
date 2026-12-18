@@ -133,6 +133,10 @@ public class GameCalendar {
                         } catch (Exception ignored) {
                         }
                         try {
+                            age.of.civilizations2.jakowski.lukasz.Menus.Empire.AllianceManager.updateTurn();
+                        } catch (Exception ignored) {
+                        }
+                        try {
                             age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager.runAutoDevelopTurn();
                         } catch (Exception ignored) {
                         }

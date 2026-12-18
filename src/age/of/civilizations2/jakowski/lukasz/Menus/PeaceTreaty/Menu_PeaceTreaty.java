@@ -177,6 +177,18 @@ public class Menu_PeaceTreaty extends Menu {
         }
 
         this.updateLang();
+        if (age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Data.lastTreatyExpandedAlliance) {
+            age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Data.lastTreatyExpandedAlliance = false;
+            try {
+                boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                CFG.toastM.addM(
+                        isUkr ? "Сепаратний мир заборонено: переговори ведуться з усім альянсом!" : "Separate peace is forbidden: negotiating with the entire alliance!",
+                        CFG.COLOR_GOLD
+                );
+                CFG.toastM.setTimeInView(4000);
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     @Override

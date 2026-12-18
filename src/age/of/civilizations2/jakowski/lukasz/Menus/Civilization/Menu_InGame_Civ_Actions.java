@@ -104,6 +104,7 @@ import age.of.civilizations2.jakowski.lukasz.Menus.Build.Menu_InGame_BuildForeig
 import age.of.civilizations2.jakowski.lukasz.Menus.Civilization.Menu_InGame_Civ;
 import age.of.civilizations2.jakowski.lukasz.Menus.Civilization.Menu_InGame_Civ_Decisions;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIGoalManager;
+import age.of.civilizations2.jakowski.lukasz.Menus.Empire.AllianceManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Civilization.Menu_InGame_ProposeFormUnion;
 import age.of.civilizations2.jakowski.lukasz.Menus.Continents.Menu_InGame_LeaderC;
@@ -272,6 +273,75 @@ extends Menu {
                 }
             });
             nPosY += tempElemH;
+
+            int tAllianceID = CFG.core.getCiv(targetCivID).getAlliance();
+            if (tAllianceID > 0 && CFG.core.getAlliance(tAllianceID) != null) {
+                final AllianceManager.FactionData fd = AllianceManager.getFactionData(tAllianceID);
+                if (fd != null) {
+                    final String aName = CFG.core.getAlliance(tAllianceID).getAllianceName();
+                    final String leaderName = (fd.leaderCivID > 0 && fd.leaderCivID < CFG.core.getCivsSize() && CFG.core.getCiv(fd.leaderCivID) != null)
+                            ? CFG.core.getCiv(fd.leaderCivID).getCivName() : "?";
+                    final String goalTitle = AllianceManager.getGoalName(fd.goal, isUkr);
+                    final int membersCount = CFG.core.getAlliance(tAllianceID).getCivilizationsSize();
+                    final int totalProvs = CFG.core.getAlliance(tAllianceID).countProvinces();
+
+                    String fLeft = (isUkr ? "Лідер: " : "Leader: ") + leaderName;
+                    menuElems.add(new Button_DiplomacyAction_TextRight(Images.diploAlliance, fLeft, 0, 0, nPosY, menuW - 2, tempElemH, true, goalTitle, Images.diploRelations) {
+                        @Override
+                        public void drawMEH2(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
+                            if (this.menuElemHover != null) {
+                                this.menuElemHover.drawAlwaysBelowMEH(oSB, Menu_InGame_Civ_Actions.this.getPosX() + this.getWidthE() + Core.PADDING + iTranslateX, Touch.getMousePosY());
+                            }
+                        }
+
+                        @Override
+                        public void actionElem(int iID) {
+                            if (fd.leaderCivID > 0 && CFG.core.getCiv(fd.leaderCivID) != null) {
+                                CFG.map.getMpC().centerToCapital_OrMetProvinceCivID(fd.leaderCivID);
+                                CFG.toastM.addM((isUkr ? "Лідер альянсу: " : "Faction Leader: ") + leaderName + " (" + goalTitle + ")", CFG.COLOR_GOLD);
+                                CFG.toastM.setTimeInView(3500);
+                            }
+                        }
+
+                        @Override
+                        public void buildElemHover() {
+                            if (!CFG.getIsDesktop()) {
+                                this.menuElemHover = null;
+                                return;
+                            }
+                            ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                            ArrayList<age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type> nData = new ArrayList<age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type>();
+
+                            nData.add(new ME_Hover_2Type_Text_Big((isUkr ? "Альянс: " : "Faction: ") + aName, CFG.COLOR_HOVER_TITLE));
+                            nElements.add(new MEHover_2E(nData));
+                            nData.clear();
+
+                            nData.add(new ME_Hover_2Type_Text((isUkr ? "Лідер альянсу: " : "Faction Leader: ") + leaderName, CFG.COLOR_GOLD));
+                            nElements.add(new MEHover_2E(nData));
+                            nData.clear();
+
+                            nData.add(new ME_Hover_2Type_Text((isUkr ? "Мета / Доктрина: " : "Doctrine / Goal: ") + goalTitle, CFG.COLOR_POSITIVE));
+                            nElements.add(new MEHover_2E(nData));
+                            nData.clear();
+
+                            nData.add(new ME_Hover_2Type_Text(AllianceManager.getGoalDesc(fd.goal, isUkr), Color.WHITE));
+                            nElements.add(new MEHover_2E(nData));
+                            nData.clear();
+
+                            nData.add(new ME_Hover_2Type_Text((isUkr ? "Учасників: " : "Members: ") + membersCount + (isUkr ? (" | Провінцій: " + totalProvs) : (" | Provinces: " + totalProvs)), Color.WHITE));
+                            nElements.add(new MEHover_2E(nData));
+                            nData.clear();
+
+                            nData.add(new ME_Hover_2Type_Text(isUkr ? "Сепаратний мир із блоком заборонено (HOI4 режим)." : "Separate peace is forbidden (HOI4 Faction rules).", CFG.COLOR_GOLD));
+                            nElements.add(new MEHover_2E(nData));
+                            nData.clear();
+
+                            this.menuElemHover = new ME_Hover_v2(nElements);
+                        }
+                    });
+                    nPosY += tempElemH;
+                }
+            }
 
             if (targetCivID != CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId()) {
                 final AIGoalManager.AIGoal aiGoal = AIGoalManager.getGoal(targetCivID);
