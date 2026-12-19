@@ -275,18 +275,50 @@ public class PeaceTreaty_Data {
             float maxDistance = 1.0E-4f;
             int capitalProv = CFG.core.getCiv(nCivID).getCapitalProvID();
 
+            boolean hasAnyLandBorderCandidate = false;
+            boolean civHasPort = false;
+            for (int ownI = 0; ownI < CFG.core.getCiv(nCivID).getNumOfProvs(); ownI++) {
+                int op = CFG.core.getCiv(nCivID).getProvID(ownI);
+                if (op >= 0 && CFG.core.getProv(op) != null && CFG.core.getProv(op).getNeighSeaProvincesSize() > 0) {
+                    civHasPort = true;
+                    break;
+                }
+            }
             for (int i2 = 0; i2 < this.iProvsLeftToTakeSize; ++i2) {
                 int pID = this.provsLeftToTake.get(i2);
+                if (pID < 0 || pID >= this.drawProvOwners.size() || CFG.core.getProv(pID) == null) continue;
+                if (pointsLeft < this.drawProvOwners.get(pID).iProvinceValue) continue;
+                int tOwner = CFG.core.getProv(pID).getTrueOwnerOfProv();
+                if (!this.isOpposingSide(nCivID, tOwner)) continue;
+                int nSize = CFG.core.getProv(pID).getNeighProvincesSize();
+                for (int j = 0; j < nSize; j++) {
+                    int nID = CFG.core.getProv(pID).getNeighProvinces(j);
+                    if (nID >= 0 && nID < this.drawProvOwners.size() && CFG.core.getProv(nID) != null
+                            && !CFG.core.getProv(nID).getSeaProv() && CFG.core.getProv(nID).getWastelandLvl() < 0
+                            && this.drawProvOwners.get(nID).iCivID == nCivID) {
+                        hasAnyLandBorderCandidate = true;
+                        break;
+                    }
+                }
+                if (hasAnyLandBorderCandidate) break;
+            }
+
+            for (int i2 = 0; i2 < this.iProvsLeftToTakeSize; ++i2) {
+                int pID = this.provsLeftToTake.get(i2);
+                if (pID < 0 || pID >= this.drawProvOwners.size() || CFG.core.getProv(pID) == null) continue;
                 if (pointsLeft < this.drawProvOwners.get(pID).iProvinceValue) continue;
 
-                boolean isTrueOwner = (CFG.core.getProv(pID).getTrueOwnerOfProv() == nCivID);
+                int tOwner = CFG.core.getProv(pID).getTrueOwnerOfProv();
+                if (!this.isOpposingSide(nCivID, tOwner)) continue;
+
+                boolean isTrueOwner = (tOwner == nCivID);
                 boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(nCivID));
                 boolean isGoalTarget = (hasSpecificTargets && aiGoal.targetProvIDs.contains(pID));
+                boolean isOccupied = CFG.core.getProv(pID).isOccupied();
 
                 if (hardCapReached && !isTrueOwner && !hasCore && !isGoalTarget) {
                     continue;
                 }
-                // Мирні країни або країни, які вже забрали всі свої цілі, не хапають усе підряд
                 if (peacefulGoal && !isTrueOwner && !hasCore) {
                     continue;
                 }
@@ -296,34 +328,18 @@ public class PeaceTreaty_Data {
                     continue;
                 }
                 if (!wildMode && !hasSpecificTargets && !isTrueOwner && !hasCore) {
-                    int maxBorderTake = Math.max(2, Math.min(5, CFG.core.getCiv(nCivID).getNumOfProvs() / 4));
+                    int maxBorderTake = Math.max(2, Math.min(6, CFG.core.getCiv(nCivID).getNumOfProvs() / 4));
                     if (this.getDemandedProvsCount(nCivID) >= maxBorderTake) {
                         continue;
                     }
+                }
+                if (!isOccupied && !isGoalTarget && !hasCore && !isTrueOwner) {
+                    continue;
                 }
 
                 float dist = (capitalProv >= 0 && pID >= 0) ? Distance.getDistanceFromCapital(capitalProv, pID) : 1.0f;
                 maxDistance = Math.max(maxDistance, dist);
 
-                // 0. Найвищий пріоритет: провінції, які входять у стратегічну мету ШІ!
-                if (isGoalTarget) {
-                    lScores.add(Float.valueOf(this.AI_UseVictoryPoints_CivID_Score(nCivID, pID, 18.0f)));
-                    lNeigh.add(true);
-                    toTake.add(pID);
-                    canTakeNieghProvince = true;
-                    continue;
-                }
-
-                // 1. Reclaiming original cores / true owner
-                if (isTrueOwner) {
-                    lScores.add(Float.valueOf(this.AI_UseVictoryPoints_CivID_Score(nCivID, pID, 12.0f)));
-                    lNeigh.add(true);
-                    toTake.add(pID);
-                    canTakeNieghProvince = true;
-                    continue;
-                }
-
-                // 2. Direct land border to our owned or already demanded territory
                 int landBordersOwn = 0;
                 boolean touchesLastTakenConfirmed = false;
                 int neighSize = CFG.core.getProv(pID).getNeighProvincesSize();
@@ -339,14 +355,20 @@ public class PeaceTreaty_Data {
                     }
                 }
 
+                // Суворий анти-бордер-гор: якщо є сухопутний фронт, не стрибаємо через чужі землі (навіть заради ядра чи мети)
+                if (landBordersOwn == 0 && hasAnyLandBorderCandidate) {
+                    continue;
+                }
+
                 if (landBordersOwn > 0) {
-                    float baseMod = hasCore ? 8.0f : 5.0f;
-                    // Compactness bonus: filling pockets (>=3 borders) or smoothing lines (2 borders)
-                    float compactnessBonus = (landBordersOwn >= 3 ? 4.0f : (landBordersOwn == 2 ? 2.0f : 0.5f));
+                    float baseMod = isGoalTarget ? 18.0f : (isTrueOwner ? 12.0f : (hasCore ? 9.0f : 5.5f));
+                    float compactnessBonus = (landBordersOwn >= 3 ? 5.5f : (landBordersOwn == 2 ? 2.8f : 0.4f));
                     if (touchesLastTakenConfirmed) {
                         compactnessBonus += 1.5f;
                     }
-
+                    if (isOccupied) {
+                        compactnessBonus += 4.0f;
+                    }
                     lScores.add(Float.valueOf(this.AI_UseVictoryPoints_CivID_Score(nCivID, pID, baseMod + compactnessBonus)));
                     lNeigh.add(true);
                     toTake.add(pID);
@@ -354,47 +376,36 @@ public class PeaceTreaty_Data {
                     continue;
                 }
 
-                // 3. Core province without direct land border yet
-                if (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(nCivID)) {
-                    lScores.add(Float.valueOf(this.AI_UseVictoryPoints_CivID_Score(nCivID, pID, 2.0f)));
-                    lNeigh.add(true);
-                    toTake.add(pID);
-                    canTakeNieghProvince = true;
-                    continue;
-                }
-
-                // 4. Coastal / Sea connectivity (ONLY if sharing the same sea body and well below governance cap!)
+                // Морське сполучення дозволене ЛИШЕ якщо немає сухопутного фронту, є порт і провінція окупована
                 boolean sharesSeaWithCiv = false;
-                if (projectedProvs < (int)(capacity * 0.85f)) {
+                if (civHasPort && projectedProvs < (int)(capacity * 0.85f) && CFG.core.getProv(pID).getNeighSeaProvincesSize() > 0 && isOccupied) {
                     int seaSize = CFG.core.getProv(pID).getNeighSeaProvincesSize();
-                    if (seaSize > 0) {
-                        for (int s = 0; s < seaSize; s++) {
-                            int seaID = CFG.core.getProv(pID).getNeighSeaProvinces(s);
-                            if (seaID >= 0) {
-                                int seaLandNeighs = CFG.core.getProv(seaID).getNeighProvincesSize();
-                                for (int sl = 0; sl < seaLandNeighs; sl++) {
-                                    int slProvID = CFG.core.getProv(seaID).getNeighProvinces(sl);
-                                    if (slProvID >= 0 && this.drawProvOwners.get(slProvID).iCivID == nCivID) {
-                                        sharesSeaWithCiv = true;
-                                        break;
-                                    }
+                    for (int s = 0; s < seaSize; s++) {
+                        int seaID = CFG.core.getProv(pID).getNeighSeaProvinces(s);
+                        if (seaID >= 0) {
+                            int seaLandNeighs = CFG.core.getProv(seaID).getNeighProvincesSize();
+                            for (int sl = 0; sl < seaLandNeighs; sl++) {
+                                int slProvID = CFG.core.getProv(seaID).getNeighProvinces(sl);
+                                if (slProvID >= 0 && this.drawProvOwners.get(slProvID).iCivID == nCivID) {
+                                    sharesSeaWithCiv = true;
+                                    break;
                                 }
                             }
-                            if (sharesSeaWithCiv) break;
                         }
+                        if (sharesSeaWithCiv) break;
                     }
                 }
 
                 if (sharesSeaWithCiv) {
-                    lScores.add(Float.valueOf(this.AI_UseVictoryPoints_CivID_Score(nCivID, pID, 1.25f)));
+                    lScores.add(Float.valueOf(this.AI_UseVictoryPoints_CivID_Score(nCivID, pID, isGoalTarget ? 6.0f : 1.5f)));
                     lNeigh.add(true);
                     toTake.add(pID);
                     canTakeNieghProvince = true;
                     continue;
                 }
 
-                // Disconnected inland/distant enclave: strongly discouraged
-                lScores.add(Float.valueOf(this.AI_UseVictoryPoints_CivID_Score(nCivID, pID, 0.005f)));
+                // Ізольовані внутрішні анклави без сухопутного кордону заборонені!
+                lScores.add(Float.valueOf(0.001f));
                 lNeigh.add(false);
                 toTake.add(pID);
             }
@@ -506,13 +517,23 @@ public class PeaceTreaty_Data {
         float ecoFactor = (float)CFG.core.getProv(nProvinceID).getEco() / (float)Math.max(1, CFG.core.getGameScenars().getScenario_StartingEconomy());
         float devFactor = CFG.core.getProv(nProvinceID).getDeveLvl();
 
-        return modifier 
-             + ((float)neigh_OwnProvinces * (modifier * 0.20f)) 
-             + (modifier * cohesionRatio * 1.5f) 
-             + ((float)enclosedEnemyPockets * 3.0f)
-             + (0.125f * popFactor) 
-             + (0.05f * ecoFactor) 
+        float baseScore = modifier
+             + ((float)neigh_OwnProvinces * (modifier * 0.25f))
+             + (modifier * cohesionRatio * 1.8f)
+             + ((float)enclosedEnemyPockets * 4.5f)
+             + (0.125f * popFactor)
+             + (0.05f * ecoFactor)
              + (0.0075f * devFactor);
+
+        // Штраф за "проколювання" ворога наскрізь (коли провінція торкається лише 1 нашої, але 3+ чужих)
+        if (neigh_OwnProvinces == 1 && neigh_OtherCivsProvinces >= 3) {
+            baseScore *= 0.35f;
+        }
+        // Столицю ворога беремо в останню чергу, щоб не лишати дірок довкола неї
+        if (CFG.core.getProv(nProvinceID).isCapital()) {
+            baseScore *= 0.60f;
+        }
+        return baseScore;
     }
 
     public final void addProvincesLeftToTake(int nProvinceID) {
@@ -879,7 +900,18 @@ public class PeaceTreaty_Data {
                         }
                     }
                     try {
+                        // Дозволяємо просити будь-які провінції ворогів (навіть неокуповані), якщо вистачає очок перемоги
+                        boolean allowUnoccupied = (this.peaceTreatyGD.iWarID >= 0 && CFG.core.getWar(this.peaceTreatyGD.iWarID) != null
+                                && !CFG.core.getWar(this.peaceTreatyGD.iWarID).rebelsWar);
                         for (i2 = this.drawProvOwners.size() - 1; i2 >= 0; --i2) {
+                            if (!this.drawProvOwners.get(i2).isToTake && allowUnoccupied && CFG.core.getProv(i2) != null
+                                    && !CFG.core.getProv(i2).getSeaProv() && CFG.core.getProv(i2).getWastelandLvl() < 0) {
+                                int tOwn = CFG.core.getProv(i2).getTrueOwnerOfProv();
+                                if (tOwn > 0 && tOwn < tempParticipants.size() && tempParticipants.get(tOwn)) {
+                                    this.drawProvOwners.get(i2).isToTake = true;
+                                    this.drawProvOwners.get(i2).iCivID = tOwn;
+                                }
+                            }
                             if (!this.drawProvOwners.get((int)i2).isToTake) continue;
                             this.provsLeftToTake.add(i2);
                         }
@@ -1835,6 +1867,8 @@ public class PeaceTreaty_Data {
         block18: {
             try {
                 if (nProvinceID < 0 || CFG.core.getProv(nProvinceID).getSeaProv() || !this.drawProvOwners.get((int)nProvinceID).isToTake) break block18;
+                int trueOwner = CFG.core.getProv(nProvinceID).getTrueOwnerOfProv();
+                if (!this.isOpposingSide(nCivID, trueOwner)) break block18;
                 this.iLastTakenID = nProvinceID;
                 if (this.drawProvOwners.get((int)nProvinceID).isTaken > 0) {
                     int i;
@@ -2100,6 +2134,43 @@ public class PeaceTreaty_Data {
         return out;
     }
 
+    public final boolean isOpposingSide(int civA, int civB) {
+        if (civA <= 0 || civB <= 0 || civA == civB) return false;
+        boolean aDef = false;
+        boolean bAgg = false;
+        for (int i = 0; i < this.peaceTreatyGD.civsDemandsDefenders.size(); i++) {
+            int id = ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i)).iCivID;
+            if (id == civA) aDef = true;
+            if (id == civB) bAgg = true;
+        }
+        if (aDef) {
+            for (int i = 0; i < this.peaceTreatyGD.civsDemandsAggressors.size(); i++) {
+                if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(i)).iCivID == civB) return true;
+            }
+            return false;
+        }
+        boolean aAgg = false;
+        for (int i = 0; i < this.peaceTreatyGD.civsDemandsAggressors.size(); i++) {
+            if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get(i)).iCivID == civA) aAgg = true;
+        }
+        return aAgg && bAgg;
+    }
+
+    public final int getCivVictoryPointsLeftPublic(int civID) {
+        return this.getCivVictoryPointsLeft(civID);
+    }
+
+    public final void adjustCivVictoryPoints(int civID, int delta) {
+        PeaceTreaty_Demands d = this.getDemandsObj(civID);
+        if (d != null) {
+            d.iVictoryPointsLeft = Math.max(0, d.iVictoryPointsLeft + delta);
+        }
+    }
+
+    public final List<PeaceTreaty_Demands> getOpposingDemandsListPublic(int civID) {
+        return this.getOpposingDemandsList(civID);
+    }
+
     private int getCivVictoryPointsLeft(int civID) {
         for (int i = 0; i < this.peaceTreatyGD.civsDemandsDefenders.size(); ++i) {
             if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i)).iCivID == civID) {
@@ -2172,8 +2243,52 @@ public class PeaceTreaty_Data {
         }
     }
 
+    private static class PendingIndependentRelease {
+        final int releaseCivID;
+        final int loserCivID;
+        final int winnerCivID;
+        final List<Integer> provs;
+        final int createdTurn;
+
+        PendingIndependentRelease(int r, int l, int w, List<Integer> p, int turn) {
+            this.releaseCivID = r;
+            this.loserCivID = l;
+            this.winnerCivID = w;
+            this.provs = new ArrayList<Integer>(p);
+            this.createdTurn = turn;
+        }
+    }
+
+    private static class PendingFreeVassal {
+        final int vassalCivID;
+        final int loserCivID;
+        final int winnerCivID;
+        final int createdTurn;
+
+        PendingFreeVassal(int v, int l, int w, int turn) {
+            this.vassalCivID = v;
+            this.loserCivID = l;
+            this.winnerCivID = w;
+            this.createdTurn = turn;
+        }
+    }
+
     private static final java.util.concurrent.CopyOnWriteArrayList<PendingCoreReturn> pendingCoreReturns = new java.util.concurrent.CopyOnWriteArrayList<PendingCoreReturn>();
+    private static final java.util.concurrent.CopyOnWriteArrayList<PendingIndependentRelease> pendingIndependentReleases = new java.util.concurrent.CopyOnWriteArrayList<PendingIndependentRelease>();
+    private static final java.util.concurrent.CopyOnWriteArrayList<PendingFreeVassal> pendingFreeVassals = new java.util.concurrent.CopyOnWriteArrayList<PendingFreeVassal>();
     private static volatile int lastPendingTurnSeen = -1;
+
+    public static void queueThirdPartyCoreReturn(int pID, int loserCivID, int thirdCivID, int winnerCivID) {
+        pendingCoreReturns.add(new PendingCoreReturn(pID, loserCivID, thirdCivID, winnerCivID, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
+    }
+
+    public static void queueIndependentRelease(int releaseCivID, int loserCivID, int winnerCivID, List<Integer> provs) {
+        pendingIndependentReleases.add(new PendingIndependentRelease(releaseCivID, loserCivID, winnerCivID, provs, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
+    }
+
+    public static void queueFreeVassal(int vassalCivID, int loserCivID, int winnerCivID) {
+        pendingFreeVassals.add(new PendingFreeVassal(vassalCivID, loserCivID, winnerCivID, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
+    }
 
     public static void processPendingCoreReturns() {
         try {
@@ -2181,8 +2296,88 @@ public class PeaceTreaty_Data {
             int turn = age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID;
             if (lastPendingTurnSeen > 0 && turn < lastPendingTurnSeen) {
                 pendingCoreReturns.clear();
+                pendingIndependentReleases.clear();
+                pendingFreeVassals.clear();
             }
             lastPendingTurnSeen = turn;
+
+            for (PendingFreeVassal fv : pendingFreeVassals) {
+                if (turn - fv.createdTurn > 15) {
+                    pendingFreeVassals.remove(fv);
+                    continue;
+                }
+                if (fv.vassalCivID <= 0 || fv.vassalCivID >= CFG.core.getCivsSize() || CFG.core.getCiv(fv.vassalCivID) == null
+                        || CFG.core.getCiv(fv.vassalCivID).getNumOfProvs() <= 0) {
+                    pendingFreeVassals.remove(fv);
+                    continue;
+                }
+                if (!CFG.core.getCivsAtWar(fv.winnerCivID, fv.loserCivID)) {
+                    if (CFG.core.getCiv(fv.vassalCivID).getPuppetOfCiv() == fv.loserCivID) {
+                        CFG.core.getCiv(fv.vassalCivID).setPuppetOfCivId(fv.vassalCivID);
+                        if (CFG.core.getCiv(fv.loserCivID) != null) {
+                            CFG.core.getCiv(fv.loserCivID).removeVassalN(fv.vassalCivID);
+                        }
+                        age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.onVassalLiberated(fv.vassalCivID);
+                        float rel = CFG.core.getCiv(fv.vassalCivID).getRelationD(fv.winnerCivID);
+                        CFG.core.getCiv(fv.vassalCivID).setRelationD(fv.winnerCivID, Math.min(100.0f, rel + 35.0f));
+                    }
+                    pendingFreeVassals.remove(fv);
+                }
+            }
+
+            for (PendingIndependentRelease ir : pendingIndependentReleases) {
+                if (turn - ir.createdTurn > 15) {
+                    pendingIndependentReleases.remove(ir);
+                    continue;
+                }
+                if (ir.releaseCivID <= 0 || ir.releaseCivID >= CFG.core.getCivsSize() || CFG.core.getCiv(ir.releaseCivID) == null) {
+                    pendingIndependentReleases.remove(ir);
+                    continue;
+                }
+                if (!CFG.core.getCivsAtWar(ir.winnerCivID, ir.loserCivID)) {
+                    int moved = 0;
+                    for (Integer pID : ir.provs) {
+                        if (pID < 0 || pID >= CFG.core.getProvinSize() || CFG.core.getProv(pID) == null) continue;
+                        if (CFG.core.getProv(pID).getTrueOwnerOfProv() == ir.loserCivID && !CFG.core.getProv(pID).isOccupied()) {
+                            int loserArmy = CFG.core.getProv(pID).getArmyCivID1(ir.loserCivID);
+                            if (loserArmy > 0) CFG.core.getProv(pID).updateArmy4(ir.loserCivID, 0);
+                            CFG.core.getProv(pID).setTrueOwnerOfProv(ir.releaseCivID);
+                            CFG.core.getProv(pID).setCivId(ir.releaseCivID, false);
+                            CFG.core.getProv(pID).setRevRisk(0.0f);
+                            moved++;
+                        }
+                    }
+                    if (moved > 0) {
+                        CFG.core.getCiv(ir.releaseCivID).setPuppetOfCivId(ir.releaseCivID);
+                        if (CFG.core.getCiv(ir.releaseCivID).getCapitalProvID() < 0
+                                || CFG.core.getProv(CFG.core.getCiv(ir.releaseCivID).getCapitalProvID()) == null
+                                || CFG.core.getProv(CFG.core.getCiv(ir.releaseCivID).getCapitalProvID()).getCivId() != ir.releaseCivID) {
+                            int cap = CFG.core.getCiv(ir.releaseCivID).getProvID(0);
+                            if (cap >= 0) {
+                                CFG.core.getCiv(ir.releaseCivID).setCapitalProvID(cap);
+                                CFG.core.getProv(cap).setIsCapital(true);
+                            }
+                        }
+                        if (CFG.core.getCiv(ir.loserCivID) != null) {
+                            int lCap = CFG.core.getCiv(ir.loserCivID).getCapitalProvID();
+                            if (lCap < 0 || CFG.core.getProv(lCap) == null || CFG.core.getProv(lCap).getCivId() != ir.loserCivID) {
+                                int newCap = CFG.core.getCiv(ir.loserCivID).getProvID(0);
+                                if (newCap >= 0) CFG.core.getCiv(ir.loserCivID).setCapitalProvID(newCap);
+                            }
+                            CFG.core.getCiv(ir.loserCivID).updateNumberOfUnits();
+                            CFG.core.buildCivilizationRegions(ir.loserCivID);
+                            CFG.core.buildCivilizationsRegions_TextOver(ir.loserCivID);
+                        }
+                        CFG.core.getCiv(ir.releaseCivID).updateNumberOfUnits();
+                        CFG.core.buildCivilizationRegions(ir.releaseCivID);
+                        CFG.core.buildCivilizationsRegions_TextOver(ir.releaseCivID);
+                        float rel = CFG.core.getCiv(ir.releaseCivID).getRelationD(ir.winnerCivID);
+                        CFG.core.getCiv(ir.releaseCivID).setRelationD(ir.winnerCivID, Math.min(100.0f, rel + 35.0f));
+                    }
+                    pendingIndependentReleases.remove(ir);
+                }
+            }
+
             if (pendingCoreReturns.isEmpty()) return;
             for (PendingCoreReturn entry : pendingCoreReturns) {
                 if (turn - entry.createdTurn > 15) {

@@ -37,6 +37,8 @@ public class Menu_PeaceTreaty extends Menu {
     private int selectedFormableIdx = 0;
     private int idFormableTakeBtn = -1;
     private int idFormableNextBtn = -1;
+    private int idExtraBtn = -1;
+    private int idNegotiateBtn = -1;
 
     public Menu_PeaceTreaty() {
         for (int i = 0; i < CFG.core.getProvinSize(); i++) {
@@ -173,6 +175,49 @@ public class Menu_PeaceTreaty extends Menu {
         } catch (Exception ignored) {
         }
 
+        // Кнопки додаткових умов миру (звільнення / ядра) та переговорів (торг / контрпропозиція)
+        try {
+            boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+            int topBtnY = topH + CFG.TEXT_HEIGHT_DEFAULT + CFG.PADD * 3;
+            int topBtnW = Math.min(CFG.BUTTON_W * 2 + CFG.BUTTON_W / 2, Math.max(CFG.BUTTON_W * 2, CFG.GAMEWIDTH / 5));
+            int extraX = CFG.GAMEWIDTH - topBtnW - CFG.PADD * 2;
+            menuElements.add(new Button_Game(isUkr ? "Звільнення / Ядра" : "Liberate / Cores", -1, extraX, topBtnY, topBtnW) {
+                @Override
+                public void buildElemHover() {
+                    boolean ukr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                    ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                    ArrayList<ME_Hover_2Type> nData = new ArrayList<ME_Hover_2Type>();
+                    nData.add(new ME_Hover_2Type_Text(
+                            ukr ? "Звільнити народ як незалежну державу (у 2р. дешевше), розірвати чужий васалітет або повернути ядра."
+                                : "Liberate independent states (50% cost), free enemy vassals, or return third-party cores.",
+                            CFG.COLOR_HOVER_TITLE
+                    ));
+                    nElements.add(new MEHover_2E(nData));
+                    this.menuElemHover = new ME_Hover_v2(nElements);
+                }
+            });
+            this.idExtraBtn = menuElements.size() - 1;
+
+            int negX = extraX - topBtnW - CFG.PADD;
+            menuElements.add(new Button_Game(isUkr ? "Переговори / Торг" : "Negotiate / Counter", -1, negX, topBtnY, topBtnW) {
+                @Override
+                public void buildElemHover() {
+                    boolean ukr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                    ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                    ArrayList<ME_Hover_2Type> nData = new ArrayList<ME_Hover_2Type>();
+                    nData.add(new ME_Hover_2Type_Text(
+                            ukr ? "Перевірити готовність ворога прийняти умови або отримати його зустрічну компромісну пропозицію."
+                                : "Check enemy willingness or receive their realistic counter-proposal.",
+                            CFG.COLOR_HOVER_TITLE
+                    ));
+                    nElements.add(new MEHover_2E(nData));
+                    this.menuElemHover = new ME_Hover_v2(nElements);
+                }
+            });
+            this.idNegotiateBtn = menuElements.size() - 1;
+        } catch (Exception ignored) {
+        }
+
         this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, menuElements);
 
         try {
@@ -301,8 +346,75 @@ public class Menu_PeaceTreaty extends Menu {
             this.selectedFormableIdx = (this.selectedFormableIdx + 1) % this.formableTags.size();
             String fTag = this.formableTags.get(this.selectedFormableIdx);
             boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
-            this.getMenuElem(this.idFormableTakeBtn).setTextE((isUkr ? "Для формування: " : "Formable: ") + CFG.lang.getCiv(fTag));
+            this.getMenuElem(this.idFormableTakeBtn).setTextE((isUkr ? "Для формування: " : "Formable: ") + CFG.lang.getCiv(fTag) + " (" + (this.selectedFormableIdx + 1) + "/" + this.formableTags.size() + ")");
             this.getMenuElem(this.idFormableTakeBtn).buildElemHover();
+            return;
+        }
+        if (this.idExtraBtn >= 0 && iID == this.idExtraBtn) {
+            Menu_PeaceTreaty_Extra.toggle();
+            return;
+        }
+        if (this.idNegotiateBtn >= 0 && iID == this.idNegotiateBtn) {
+            this.runNegotiationCounterOffer();
+        }
+    }
+
+    private void runNegotiationCounterOffer() {
+        try {
+            if (CFG.peaceTreatyData == null || CFG.core == null || CFG.core.getPlayer(CFG.PLAYER_TURN_ID) == null) return;
+            int playerCivID = CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId();
+            boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+
+            // Збираємо всі провінції, які гравець зараз вимагає
+            List<Integer> demanded = new ArrayList<Integer>();
+            int occupiedDemandedCost = 0;
+            int unoccupiedDemandedCost = 0;
+            for (int p = 0; p < CFG.peaceTreatyData.drawProvOwners.size(); p++) {
+                if (CFG.peaceTreatyData.drawProvOwners.get(p).isTaken == playerCivID
+                        && CFG.peaceTreatyData.drawProvOwners.get(p).iCivID == playerCivID) {
+                    demanded.add(p);
+                    int val = CFG.peaceTreatyData.drawProvOwners.get(p).iProvinceValue;
+                    if (CFG.core.getProv(p) != null && CFG.core.getProv(p).isOccupied()) {
+                        occupiedDemandedCost += val;
+                    } else {
+                        unoccupiedDemandedCost += val;
+                    }
+                }
+            }
+            int vpLeft = CFG.peaceTreatyData.getCivVictoryPointsLeftPublic(playerCivID);
+            int maxWilling = occupiedDemandedCost + vpLeft + (int)Math.round(occupiedDemandedCost * 0.25);
+            int effectiveCost = occupiedDemandedCost + (int)Math.round(unoccupiedDemandedCost * 1.35);
+
+            if (effectiveCost <= maxWilling) {
+                CFG.toastM.addM(
+                        isUkr ? "Ворог готовий прийняти ці умови! Натисніть «Надіслати вимоги»."
+                              : "Enemy is willing to accept these terms! You can send demands.",
+                        CFG.COLOR_POSITIVE
+                );
+                CFG.toastM.setTimeInView(3800);
+                return;
+            }
+
+            // Ворог пропонує компроміс: знімає надлишкові неокуповані вимоги до прийнятного порогу
+            int trimmed = 0;
+            for (int i = demanded.size() - 1; i >= 0 && effectiveCost > maxWilling; i--) {
+                int pID = demanded.get(i);
+                if (CFG.core.getProv(pID) != null && !CFG.core.getProv(pID).isOccupied()) {
+                    int val = CFG.peaceTreatyData.drawProvOwners.get(pID).iProvinceValue;
+                    if (CFG.peaceTreatyData.takeProvince(pID, playerCivID, playerCivID)) {
+                        effectiveCost -= (int)Math.round(val * 1.35);
+                        trimmed++;
+                    }
+                }
+            }
+            CFG.menus.rebuildInGame_PeaceTreaty_Scores();
+            CFG.toastM.addM(
+                    isUkr ? ("Зустрічна пропозиція ворога: прибрано " + trimmed + " неокупованих пров. — тепер компроміс досяжний.")
+                          : ("Enemy counter-offer: trimmed " + trimmed + " unoccupied prov. to reach a compromise."),
+                    CFG.COLOR_GOLD
+            );
+            CFG.toastM.setTimeInView(4500);
+        } catch (Exception ignored) {
         }
     }
 
