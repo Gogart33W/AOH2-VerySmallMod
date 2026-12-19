@@ -93,11 +93,11 @@ public class Menu_PeaceTreaty_Extra extends Menu {
 
         boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
         float scale = (CFG.GUI_SCALE > 0) ? Math.max(1.0f, CFG.GUI_SCALE / 2.0f) : 1.0f;
-        int panelW = Math.min(Math.round(420f * scale), CFG.GAMEWIDTH - CFG.PADD * 4);
-        int topOffset = CFG.BUTTON_H + CFG.TEXT_HEIGHT_DEFAULT + CFG.PADD * 6;
-        int panelX = CFG.GAMEWIDTH - panelW - CFG.PADD * 2;
+        int panelW = Math.min(Math.round(390f * scale), CFG.GAMEWIDTH - CFG.PADD * 4);
+        int topOffset = CFG.BUTTON_H * 2 + CFG.TEXT_HEIGHT_DEFAULT + CFG.PADD * 6;
+        int panelX = CFG.PADD * 2;
         int panelY = topOffset;
-        int maxPanelH = Math.max(220, CFG.GAMEHEIGHT - topOffset - CFG.BUTTON_H * 2);
+        int maxPanelH = Math.max(200, CFG.GAMEHEIGHT - topOffset - CFG.BUTTON_H * 2 - CFG.PADD * 4);
 
         int titleH = Math.max(24, CFG.BUTTON_H * 7 / 10);
         int btnH = Math.max(28, CFG.BUTTON_H * 3 / 4);

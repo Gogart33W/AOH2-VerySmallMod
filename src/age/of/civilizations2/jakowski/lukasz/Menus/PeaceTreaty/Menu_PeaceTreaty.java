@@ -175,12 +175,12 @@ public class Menu_PeaceTreaty extends Menu {
         } catch (Exception ignored) {
         }
 
-        // Кнопки додаткових умов миру (звільнення / ядра) та переговорів (торг / контрпропозиція)
+        // Кнопки додаткових умов миру (звільнення / ядра) та переговорів (торг / контрпропозиція) — зліва зверху, щоб не перекривати панель вимог праворуч
         try {
             boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
             int topBtnY = topH + CFG.TEXT_HEIGHT_DEFAULT + CFG.PADD * 3;
-            int topBtnW = Math.min(CFG.BUTTON_W * 2 + CFG.BUTTON_W / 2, Math.max(CFG.BUTTON_W * 2, CFG.GAMEWIDTH / 5));
-            int extraX = CFG.GAMEWIDTH - topBtnW - CFG.PADD * 2;
+            int topBtnW = Math.min(CFG.BUTTON_W * 2, Math.max(CFG.BUTTON_W + CFG.BUTTON_W / 2, CFG.GAMEWIDTH / 6));
+            int extraX = CFG.PADD * 2;
             menuElements.add(new Button_Game(isUkr ? "Звільнення / Ядра" : "Liberate / Cores", -1, extraX, topBtnY, topBtnW) {
                 @Override
                 public void buildElemHover() {
@@ -198,7 +198,7 @@ public class Menu_PeaceTreaty extends Menu {
             });
             this.idExtraBtn = menuElements.size() - 1;
 
-            int negX = extraX - topBtnW - CFG.PADD;
+            int negX = extraX + topBtnW + CFG.PADD;
             menuElements.add(new Button_Game(isUkr ? "Переговори / Торг" : "Negotiate / Counter", -1, negX, topBtnY, topBtnW) {
                 @Override
                 public void buildElemHover() {
