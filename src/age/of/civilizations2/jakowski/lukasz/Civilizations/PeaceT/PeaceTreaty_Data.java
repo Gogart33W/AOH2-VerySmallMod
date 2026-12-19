@@ -2697,4 +2697,218 @@ public class PeaceTreaty_Data {
         }
         return count;
     }
+
+    public static class WarExhaustionResult {
+        public boolean willAccept;
+        public int score;
+        public String summary;
+        public String breakdown;
+    }
+
+    /**
+     * Оцінює готовність ворога до миру на основі реальної втоми від війни:
+     * втрати територій (%), військових втрат, внутрішньої втоми/нестабільності,
+     * стану економіки/казни та співвідношення військових сил (без лічильника ходів!).
+     */
+    public static WarExhaustionResult evaluateWarExhaustion(int warID, boolean playerIsDefender, PeaceTreaty_GameData ptGD, boolean isUkr) {
+        WarExhaustionResult res = new WarExhaustionResult();
+        try {
+            if (CFG.core == null || warID < 0 || warID >= CFG.core.getWarsSize() || CFG.core.getWar(warID) == null) {
+                res.willAccept = false;
+                res.score = 0;
+                res.summary = isUkr ? "Прогноз: невідомо" : "Forecast: unknown";
+                res.breakdown = "";
+                return res;
+            }
+            age.of.civilizations2.jakowski.lukasz.War_GameData war = CFG.core.getWar(warID);
+
+            int enemyProvs = 0;
+            int enemyOccProvs = 0;
+            int enemyLeaderID = -1;
+            int enemyLeaderProvs = 0;
+            int enemyLeaderOcc = 0;
+            long enemyPop = 0L;
+            long enemyGold = 0L;
+            double enemyPow = 0.0;
+            double playerPow = 0.0;
+            int wearinessSum = 0;
+            int enemyCivCount = 0;
+            int highUnrestProvs = 0;
+
+            int unitCost = Math.max(1, GameValues.gvArmyRecruit.COST_OF_RECRUIT_ARMY_GOLD_PER_UNIT);
+            java.util.HashSet<Integer> enemySet = new java.util.HashSet<Integer>();
+
+            int eSize = playerIsDefender ? war.getAggressorsSize() : war.getDefendersSize();
+            for (int i = 0; i < eSize; i++) {
+                int cID = playerIsDefender ? war.getAggressorID(i).getCivID() : war.getDefenderID(i).getCivID();
+                if (cID <= 0 || cID >= CFG.core.getCivsSize() || CFG.core.getCiv(cID) == null) continue;
+                if (i == 0) enemyLeaderID = cID;
+                enemySet.add(cID);
+                enemyCivCount++;
+                int nProvs = CFG.core.getCiv(cID).getNumOfProvs();
+                long g = CFG.core.getCiv(cID).getGold();
+                enemyGold += g;
+                enemyPow += Math.max(0L, g) / (double) unitCost + CFG.core.getCiv(cID).getNumberOfUnits() + nProvs;
+                wearinessSum += EmpireStabilityManager.getWarWeariness(cID);
+            }
+
+            int totalMapProvs = CFG.core.getProvinSize();
+            for (int pID = 0; pID < totalMapProvs; pID++) {
+                if (CFG.core.getProv(pID) == null) continue;
+                int trueOwner = CFG.core.getProv(pID).getTrueOwnerOfProv();
+                if (!enemySet.contains(trueOwner)) continue;
+                enemyProvs++;
+                boolean occ = CFG.core.getProv(pID).isOccupied() || CFG.core.getProv(pID).getCivId() != trueOwner;
+                if (occ) enemyOccProvs++;
+                if (trueOwner == enemyLeaderID) {
+                    enemyLeaderProvs++;
+                    if (occ) enemyLeaderOcc++;
+                }
+                try {
+                    enemyPop += Math.max(100, CFG.core.getProv(pID).getPop().getPops());
+                } catch (Exception ignored) {
+                }
+                if (CFG.core.getProv(pID).getRevRisk() >= 0.35f || CFG.core.getProv(pID).getHappi() < 0.45f) {
+                    highUnrestProvs++;
+                }
+            }
+
+            int pSize = playerIsDefender ? war.getDefendersSize() : war.getAggressorsSize();
+            for (int i = 0; i < pSize; i++) {
+                int cID = playerIsDefender ? war.getDefenderID(i).getCivID() : war.getAggressorID(i).getCivID();
+                if (cID <= 0 || cID >= CFG.core.getCivsSize() || CFG.core.getCiv(cID) == null) continue;
+                playerPow += Math.max(0L, CFG.core.getCiv(cID).getGold()) / (double) unitCost
+                        + CFG.core.getCiv(cID).getNumberOfUnits() + CFG.core.getCiv(cID).getNumOfProvs();
+            }
+
+            float occRatio = enemyOccProvs / (float) Math.max(1, enemyProvs);
+            float leaderOccRatio = enemyLeaderOcc / (float) Math.max(1, enemyLeaderProvs);
+
+            // 1. Втрачені/окуповані території (0..40)
+            int occScore = Math.min(40, Math.round(Math.max(occRatio, leaderOccRatio * 0.95f) * 52.0f));
+
+            // 2. Внутрішня втома та нестабільність (0..22)
+            float avgWeariness = wearinessSum / (float) Math.max(1, enemyCivCount);
+            float unrestRatio = highUnrestProvs / (float) Math.max(1, enemyProvs);
+            int wearinessScore = Math.min(22, Math.round(avgWeariness * 0.18f + unrestRatio * 24.0f));
+
+            // 3. Втрати армії та населення у війні (0..16)
+            int enemyCas = playerIsDefender ? war.getCasualties_Aggressors() : war.getCasualties_Defenders();
+            int playerCas = playerIsDefender ? war.getCasualties_Defenders() : war.getCasualties_Aggressors();
+            float popLossRatio = enemyCas / (float) Math.max(10000L, enemyPop);
+            float casRatioVsPlayer = enemyCas / (float) Math.max(500, playerCas);
+            int casScore = Math.min(16, Math.round(popLossRatio * 180.0f + Math.max(0.0f, casRatioVsPlayer - 1.0f) * 5.0f));
+
+            // 4. Стан казни / економіки (0..12)
+            int econScore = 0;
+            if (enemyGold < 0L) {
+                econScore = 12;
+            } else if (enemyGold < (long) enemyProvs * 15L) {
+                econScore = 7;
+            } else if (enemyGold < (long) enemyProvs * 35L) {
+                econScore = 3;
+            }
+
+            // 5. Співвідношення військових сил (-15..20)
+            int powScore = 0;
+            double ratio = playerPow / Math.max(1.0, enemyPow);
+            if (ratio >= 2.0) powScore = 20;
+            else if (ratio >= 1.35) powScore = 12;
+            else if (ratio >= 1.05) powScore = 5;
+            else if (ratio < 0.6 && occRatio < 0.20f) powScore = -15;
+
+            int total = Math.max(0, Math.min(100, occScore + wearinessScore + casScore + econScore + powScore));
+            boolean capitulated = (leaderOccRatio >= 0.75f || occRatio >= 0.75f);
+            res.score = capitulated ? Math.max(total, 85) : total;
+            res.willAccept = capitulated || total >= 55;
+
+            if (res.willAccept) {
+                res.summary = isUkr
+                        ? ("Прогноз: ПРИЙМЕ мир (втома " + res.score + "%)")
+                        : ("Forecast: WILL ACCEPT (exhaustion " + res.score + "%)");
+            } else {
+                res.summary = isUkr
+                        ? ("Прогноз: ВІДХИЛИТЬ (втома " + res.score + "% / 55%)")
+                        : ("Forecast: WILL REJECT (exhaustion " + res.score + "% / 55%)");
+            }
+
+            int occPct = Math.round(occRatio * 100.0f);
+            int wVal = Math.round(avgWeariness);
+            if (isUkr) {
+                res.breakdown = "Окуповано: " + occPct + "% | Втома: " + wVal
+                        + " | Втрати: " + CFG.getNumberWthSpaces("" + enemyCas)
+                        + " | Казна: " + CFG.getNumberWthSpaces("" + enemyGold);
+            } else {
+                res.breakdown = "Occupied: " + occPct + "% | Weariness: " + wVal
+                        + " | Casualties: " + CFG.getNumberWthSpaces("" + enemyCas)
+                        + " | Treasury: " + CFG.getNumberWthSpaces("" + enemyGold);
+            }
+        } catch (Exception ex) {
+            CFG.exceptionStack((Throwable)ex);
+        }
+        return res;
+    }
+
+    /**
+     * Обробляє надіслані мирні договори від гравця за реальною втомою від війни
+     * (окуповані землі, втрати, економіка, внутрішня нестабільність та баланс сил).
+     */
+    public static void processPendingPeaceTreatiesByExhaustion() {
+        try {
+            if (CFG.core == null || CFG.core.lPeaceTreaties == null || CFG.core.lPeaceTreaties.isEmpty()) return;
+            List<PeaceTreaty_GameData_MessageData> snapshot = new ArrayList<PeaceTreaty_GameData_MessageData>(CFG.core.lPeaceTreaties);
+            for (PeaceTreaty_GameData_MessageData md : snapshot) {
+                if (md == null || md.peaceTreaty_GameData == null) continue;
+                PeaceTreaty_GameData ptGD = md.peaceTreaty_GameData;
+                if (ptGD.iWarID < 0 || ptGD.iWarID >= CFG.core.getWarsSize() || CFG.core.getWar(ptGD.iWarID) == null) continue;
+
+                boolean playerAcceptedDef = false;
+                boolean playerAcceptedAgg = false;
+                if (ptGD.civsDemandsDefenders != null) {
+                    for (PeaceTreaty_Demands d : ptGD.civsDemandsDefenders) {
+                        if (d != null && d.peaceTreatyAccepted && d.iCivID > 0 && d.iCivID < CFG.core.getCivsSize() && CFG.core.getCiv(d.iCivID).getIsPlayer()) {
+                            playerAcceptedDef = true;
+                            break;
+                        }
+                    }
+                }
+                if (ptGD.civsDemandsAggressors != null) {
+                    for (PeaceTreaty_Demands d : ptGD.civsDemandsAggressors) {
+                        if (d != null && d.peaceTreatyAccepted && d.iCivID > 0 && d.iCivID < CFG.core.getCivsSize() && CFG.core.getCiv(d.iCivID).getIsPlayer()) {
+                            playerAcceptedAgg = true;
+                            break;
+                        }
+                    }
+                }
+                if (!playerAcceptedDef && !playerAcceptedAgg) continue;
+
+                if (playerAcceptedDef && ptGD.civsDemandsAggressors != null) {
+                    WarExhaustionResult res = evaluateWarExhaustion(ptGD.iWarID, true, ptGD, false);
+                    for (PeaceTreaty_Demands d : new ArrayList<PeaceTreaty_Demands>(ptGD.civsDemandsAggressors)) {
+                        if (d == null || d.peaceTreatyAccepted || d.iCivID <= 0 || d.iCivID >= CFG.core.getCivsSize()) continue;
+                        if (CFG.core.getCiv(d.iCivID).getIsPlayer()) continue;
+                        if (res.willAccept) {
+                            age.of.civilizations2.jakowski.lukasz.GameManager.acceptPeaceTreaty(d.iCivID, md.PEACE_TREATY_TAG, false);
+                        } else {
+                            age.of.civilizations2.jakowski.lukasz.GameManager.declinePeaceTreaty(d.iCivID, md.PEACE_TREATY_TAG);
+                        }
+                    }
+                }
+                if (playerAcceptedAgg && ptGD.civsDemandsDefenders != null) {
+                    WarExhaustionResult res = evaluateWarExhaustion(ptGD.iWarID, false, ptGD, false);
+                    for (PeaceTreaty_Demands d : new ArrayList<PeaceTreaty_Demands>(ptGD.civsDemandsDefenders)) {
+                        if (d == null || d.peaceTreatyAccepted || d.iCivID <= 0 || d.iCivID >= CFG.core.getCivsSize()) continue;
+                        if (CFG.core.getCiv(d.iCivID).getIsPlayer()) continue;
+                        if (res.willAccept) {
+                            age.of.civilizations2.jakowski.lukasz.GameManager.acceptPeaceTreaty(d.iCivID, md.PEACE_TREATY_TAG, false);
+                        } else {
+                            age.of.civilizations2.jakowski.lukasz.GameManager.declinePeaceTreaty(d.iCivID, md.PEACE_TREATY_TAG);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ex) {
+            CFG.exceptionStack((Throwable)ex);
+        }
+    }
 }

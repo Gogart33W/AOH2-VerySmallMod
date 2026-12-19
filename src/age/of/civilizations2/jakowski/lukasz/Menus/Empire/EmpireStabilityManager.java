@@ -150,6 +150,9 @@ public class EmpireStabilityManager {
                 GameValues.gvRebels.UPRISING_FROM_CORES_CHANCE_100 = 100;
                 GameValues.gvRebels.UPRISING_FROM_SUGGESTED_CIVS_CHANCE_100 = 100;
             }
+            if (GameValues.gvPeaceTreaty != null) {
+                GameValues.gvPeaceTreaty.AI_PEACE_TREATY_ACCEPTED_WAR_TURNS = 9999;
+            }
         } catch (Exception ex) {
             CFG.exceptionStack(ex);
         }

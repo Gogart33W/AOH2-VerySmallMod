@@ -141,6 +141,10 @@ public class GameCalendar {
                         } catch (Exception ignored) {
                         }
                         try {
+                            age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Data.processPendingPeaceTreatiesByExhaustion();
+                        } catch (Exception ignored) {
+                        }
+                        try {
                             age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager.filterPlayerMessages();
                         } catch (Exception ignored) {
                         }
