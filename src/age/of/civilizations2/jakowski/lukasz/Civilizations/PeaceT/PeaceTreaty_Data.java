@@ -2348,6 +2348,20 @@ public class PeaceTreaty_Data {
         return false;
     }
 
+    public static boolean isPendingVassalFreed(int vassalCivID) {
+        for (PendingFreeVassal fv : pendingFreeVassals) {
+            if (fv.vassalCivID == vassalCivID && fv.newLordCivID <= 0) return true;
+        }
+        return false;
+    }
+
+    public static boolean isPendingVassalTransferred(int vassalCivID) {
+        for (PendingFreeVassal fv : pendingFreeVassals) {
+            if (fv.vassalCivID == vassalCivID && fv.newLordCivID > 0) return true;
+        }
+        return false;
+    }
+
     public static boolean isPendingIndependentRelease(int releaseCivID) {
         for (PendingIndependentRelease ir : pendingIndependentReleases) {
             if (ir.releaseCivID == releaseCivID) return true;
