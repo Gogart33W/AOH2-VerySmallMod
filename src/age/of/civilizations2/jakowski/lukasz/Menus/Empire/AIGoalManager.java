@@ -158,18 +158,16 @@ public class AIGoalManager {
             boolean isVassal = (CFG.core.getCiv(civID).getPuppetOfCiv() != civID);
             EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(civID);
 
-            boolean internalUnrest = (stats.highUnrestProvs >= Math.max(4, numProvs / 5) || stats.avgHappiPct < 52);
-            boolean severeOverextension = (stats.govLoad > (int)(stats.capacity * 1.25f));
-            if (isVassal || severeOverextension || internalUnrest) {
+            if (isVassal) {
                 goal.goalType = GoalType.DEVELOP_ECONOMY;
                 civGoals.put(civID, goal);
                 return goal;
             }
 
-            // 1. Перевірка формованої цивілізації (якщо вже має активну мрію формування — тримаємо її, доки вона досяжна)
+            // 1. Перевірка формованої цивілізації (якщо держава вже обрала мету формування — тримаємо її, навіть при перенапруженні!)
             boolean keepExistingFormable = (prev != null && prev.goalType == GoalType.FORM_CIVILIZATION
                     && !prev.formTargetTag.isEmpty() && CFG.doesNotExists_FormableCiv(prev.formTargetTag));
-            if (numProvs >= 3 && stats.govLoad < (int)(stats.capacity * 1.05f) && CFG.core.getCiv(civID).getTagsCanFormCSize() > 0) {
+            if (numProvs >= 3 && CFG.core.getCiv(civID).getTagsCanFormCSize() > 0) {
                 synchronized (FORMABLE_DATA_LOCK) {
                     FormableCivs_GameData prevData = CFG.formableCivs_GameData;
                     try {
@@ -261,6 +259,9 @@ public class AIGoalManager {
                 }
             }
 
+            boolean internalUnrest = (stats.highUnrestProvs >= Math.max(4, numProvs / 5) || stats.avgHappiPct < 52);
+            boolean severeOverextension = (stats.govLoad > (int)(stats.capacity * 1.25f));
+
             // 2. Будівництво альянсу
             if (goal.personality == Personality.ALLIANCE_BUILDER && CFG.core.getCiv(civID).getAlliance() <= 0) {
                 goal.goalType = GoalType.BUILD_ALLIANCE;
@@ -268,11 +269,12 @@ public class AIGoalManager {
                 return goal;
             }
 
-            // 3. Експансія / претензії (якщо характер агресивний або збалансований, є запас ліміту і дозволяє агресивність ШІ)
+            // 3. Експансія / претензії (лише коли країна стабільна й має запас ліміту)
             boolean allowClaims = EmpireStabilityManager.wildChaosMode
                     || GameCalendar.AI_AGGRESSIVENESS >= 0.35f
                     || (goal.personality == Personality.EXPANSIONIST && GameCalendar.AI_AGGRESSIVENESS > 0.0f);
-            if (allowClaims && (goal.personality == Personality.EXPANSIONIST || goal.personality == Personality.BALANCED)
+            if (!internalUnrest && !severeOverextension && allowClaims
+                    && (goal.personality == Personality.EXPANSIONIST || goal.personality == Personality.BALANCED)
                     && stats.govLoad < (int)(stats.capacity * 0.90f)) {
                 List<Integer> claims = findNeighborTargetProvinces(civID, goal.personality == Personality.EXPANSIONIST ? 5 : 3);
                 if (!claims.isEmpty()) {
@@ -383,6 +385,18 @@ public class AIGoalManager {
                         }
                         goal.goalType = GoalType.DEVELOP_ECONOMY;
                         goal.targetProvIDs.clear();
+                        return;
+                    }
+
+                    // Якщо держава перенапружена або всередині бунти — НЕ кидаємо мету формування,
+                    // а спершу стабілізуємо країну (економіка, асиміляція, рішення), щоб потім продовжити!
+                    EmpireStabilityManager.EmpireStats curStats = EmpireStabilityManager.getStats(civID);
+                    int nProvs = CFG.core.getCiv(civID).getNumOfProvs();
+                    boolean needsConsolidation = curStats.isOverextended
+                            || curStats.highUnrestProvs >= Math.max(4, nProvs / 5)
+                            || curStats.avgHappiPct < 55;
+                    if (needsConsolidation) {
+                        stabilizeAndBuildCapacity(civID);
                         return;
                     }
                 }
@@ -508,6 +522,43 @@ public class AIGoalManager {
                         if (toInvest >= 100) {
                             GameManager.invest(capProv, civID, toInvest);
                         }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void stabilizeAndBuildCapacity(int civID) {
+        try {
+            if (CFG.core == null || CFG.core.getCiv(civID) == null) return;
+            // 1. Вживаємо державні заходи стабілізації, якщо є ресурси
+            EmpireStabilityManager.executeDecision(civID, EmpireStabilityManager.DEC_INTEGRATION, true);
+            EmpireStabilityManager.executeDecision(civID, EmpireStabilityManager.DEC_TAX_RELIEF, true);
+            // 2. Вкладаємо золото в економіку столиці для зростання ліміту управління
+            int capProv = CFG.core.getCiv(civID).getCapitalProvID();
+            if (capProv >= 0 && CFG.core.getProv(capProv) != null && CFG.core.getCiv(civID).getGold() > 350L) {
+                GameManager.invest(capProv, civID, (int)Math.min(1200L, CFG.core.getCiv(civID).getGold() / 3L));
+            }
+            // 3. Асимілюємо найнестабільнішу провінцію
+            int nProvs = CFG.core.getCiv(civID).getNumOfProvs();
+            int worstProv = -1;
+            float worstStab = 0.90f;
+            for (int i = 0; i < nProvs; i++) {
+                int pID = CFG.core.getCiv(civID).getProvID(i);
+                if (pID < 0 || CFG.core.getProv(pID) == null || CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).isOccupied()) continue;
+                float st = CFG.core.getProv(pID).getProviStability();
+                if (st < worstStab && !CFG.core.getCiv(civID).isAssimilateOrganized(pID)) {
+                    worstStab = st;
+                    worstProv = pID;
+                }
+            }
+            if (worstProv >= 0 && CFG.core.getCiv(civID).getDiploPoints() >= 4) {
+                int cost = GameManager.assimilateCost(worstProv, 20);
+                if (CFG.core.getCiv(civID).getGold() >= cost) {
+                    CFG.core.getCiv(civID).setGold(CFG.core.getCiv(civID).getGold() - cost);
+                    if (!GameManager.addAssimilateFree(civID, worstProv, 20)) {
+                        CFG.core.getCiv(civID).setGold(CFG.core.getCiv(civID).getGold() + cost);
                     }
                 }
             }
