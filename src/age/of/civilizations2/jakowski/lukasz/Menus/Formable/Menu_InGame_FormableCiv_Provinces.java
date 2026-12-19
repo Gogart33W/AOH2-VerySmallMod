@@ -190,8 +190,8 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
         // Індекс 4: Тумблер поглинання провінцій васалів при формуванні держави
         boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
         String absorbLbl = isUkr
-                ? (VassalManager.absorbVassalProvsOnForm ? "[ВКЛ] Забрати пров. васалів" : "[ВИКЛ] Забрати пров. васалів")
-                : (VassalManager.absorbVassalProvsOnForm ? "[ON] Absorb Vassal Prov." : "[OFF] Absorb Vassal Prov.");
+                ? (VassalManager.absorbVassalProvsOnForm ? "УВІМК.: Забрати пров. васалів" : "ВИМК.: Забрати пров. васалів")
+                : (VassalManager.absorbVassalProvsOnForm ? "ON: Absorb Vassal Prov." : "OFF: Absorb Vassal Prov.");
         int toggleX = CFG.PADD * 3 + CFG.BUTTON_W * 2 + CFG.BUTTON_W / 2;
         int toggleW = Math.max(CFG.BUTTON_W * 2, CFG.CIV_INFO_MENU_WIDTH);
         menuElements.add(new Button_Game(absorbLbl, -1, toggleX, CFG.GAMEHEIGHT - CFG.BUTTON_H - CFG.PADD, toggleW) {
@@ -213,8 +213,8 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
                 nData.clear();
                 nData.add(new ME_Hover_2Type_Text(ukr
                         ? (VassalManager.absorbVassalProvsOnForm
-                            ? "ВКЛ: потрібні провінції васалів перейдуть під вас (повністю поглинутий васал зникне)."
-                            : "ВИКЛ: держава сформується, а васали збережуть свої землі.")
+                            ? "УВІМК.: потрібні провінції васалів перейдуть під вас (повністю поглинутий васал зникне)."
+                            : "ВИМК.: держава сформується, а васали збережуть свої землі.")
                         : (VassalManager.absorbVassalProvsOnForm
                             ? "ON: required vassal provinces are absorbed (fully absorbed vassals disappear)."
                             : "OFF: vassals keep their provinces while you form the state."),

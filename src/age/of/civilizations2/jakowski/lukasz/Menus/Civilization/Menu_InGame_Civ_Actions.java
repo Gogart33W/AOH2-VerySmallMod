@@ -332,7 +332,7 @@ extends Menu {
                             nElements.add(new MEHover_2E(nData));
                             nData.clear();
 
-                            nData.add(new ME_Hover_2Type_Text(isUkr ? "Сепаратний мир із блоком заборонено (HOI4 режим)." : "Separate peace is forbidden (HOI4 Faction rules).", CFG.COLOR_GOLD));
+                            nData.add(new ME_Hover_2Type_Text(isUkr ? "Сепаратний мир із блоком заборонено: переговори ведуться з усім альянсом." : "Separate peace is forbidden: you negotiate with the entire alliance.", CFG.COLOR_GOLD));
                             nElements.add(new MEHover_2E(nData));
                             nData.clear();
 

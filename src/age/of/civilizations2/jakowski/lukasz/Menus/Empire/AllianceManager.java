@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * AllianceManager - система продуманих альянсів у стилі HOI4:
+ * AllianceManager - система стратегічних альянсів:
  * 1) Кожен альянс має чіткого Лідера (засновник або найсильніша незалежна держава блоку).
  * 2) Кожен альянс має стратегічну Мету / Доктрину (Колективна оборона, Домінування, Економічний союз, Визвольний пакт).
  * 3) Учасники альянсу координують війни разом із Лідером та отримують бонуси доктрини.
@@ -182,26 +182,43 @@ public class AllianceManager {
             int warsSize = CFG.core.getWarsSize();
             for (int w = 0; w < warsSize; w++) {
                 War_GameData war = CFG.core.getWar(w);
-                if (war == null) continue;
+                if (war == null || war.rebelsWar) continue;
                 boolean leaderAgg = war.getIsAggressor(leaderID);
                 boolean leaderDef = war.getIsDefender(leaderID);
                 if (!leaderAgg && !leaderDef) continue;
+
+                int mainEnemy = leaderAgg
+                        ? (war.getDefendersSize() > 0 ? war.getDefenderID(0).getCivID() : -1)
+                        : (war.getAggressorsSize() > 0 ? war.getAggressorID(0).getCivID() : -1);
+                if (mainEnemy <= 0 || mainEnemy >= CFG.core.getCivsSize()
+                        || CFG.core.getCiv(mainEnemy) == null || CFG.core.getCiv(mainEnemy).getNumOfProvs() <= 0) {
+                    continue;
+                }
 
                 int mSize = al.getCivilizationsSize();
                 for (int i = 0; i < mSize; i++) {
                     int mID = al.getCivilization(i);
                     if (mID <= 0 || mID == leaderID || mID >= CFG.core.getCivsSize()) continue;
                     if (CFG.core.getCiv(mID) == null || CFG.core.getCiv(mID).getNumOfProvs() <= 0) continue;
+                    if (CFG.core.getCiv(mID).getIsPlayer()) continue;
                     if (war.getIsInAggressors(mID) || war.getIsInDefenders(mID)) continue;
-                    if (CFG.core.getCiv(mID).getIsPlayer() && AutoDevelopManager.blockCallToArms) continue;
+                    if (CFG.core.getCivsAtWar(mID, leaderID) || CFG.core.getCivsAtWar(mID, mainEnemy)) continue;
 
-                    // Не втягуємо силоміць, якщо з головним ворогом ще є перемир'я
-                    int mainEnemy = leaderAgg
-                            ? (war.getDefendersSize() > 0 ? war.getDefenderID(0).getCivID() : -1)
-                            : (war.getAggressorsSize() > 0 ? war.getAggressorID(0).getCivID() : -1);
-                    if (mainEnemy > 0 && CFG.core.getCivTruce(mID, mainEnemy) > 0) continue;
+                    // Не втягуємо силоміць, якщо з кимось із ворогів діє перемир'я або це союзник
+                    boolean blocked = false;
+                    int oppSize = leaderAgg ? war.getDefendersSize() : war.getAggressorsSize();
+                    for (int k = 0; k < oppSize; k++) {
+                        int oppID = leaderAgg ? war.getDefenderID(k).getCivID() : war.getAggressorID(k).getCivID();
+                        if (oppID > 0 && (CFG.core.getCivTruce(mID, oppID) > 0
+                                || CFG.core.getCivsInAlliance(mID, oppID)
+                                || CFG.core.getCivsAreAllied(mID, oppID))) {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                    if (blocked) continue;
 
-                    CFG.core.joinWar(mID, leaderID, w);
+                    CFG.core.joinWar(mID, mainEnemy, w);
                 }
             }
         } catch (Exception ignored) {
@@ -249,6 +266,7 @@ public class AllianceManager {
                         if (CFG.core.getCiv(c).getIsPlayer() || CFG.core.getCiv(c).getAlliance() > 0) continue;
                         if (CFG.core.getCiv(c).getPuppetOfCiv() != c) continue;
                         if (CFG.core.getCiv(c).getIdeology() != leaderIdeology) continue;
+                        if (CFG.core.getCivsAtWar(leader, c) || CFG.core.getCivTruce(leader, c) > 0) continue;
                         if (CFG.core.getCiv(c).getRelationD(leader) >= 65.0f && CFG.oR.nextInt(100) < 15) {
                             al.addCivilization(c);
                             CFG.core.getCiv(c).setAlliance(allianceID);

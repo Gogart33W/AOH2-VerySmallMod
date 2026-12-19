@@ -115,6 +115,7 @@ public class VassalManager {
             lastTimerTurnSeen = turn;
             if (turn <= 2 && !timersLoaded) {
                 timersLoaded = true;
+                saveVassalTimers();
             } else if (turn > 2 && !timersLoaded) {
                 timersLoaded = true;
                 loadVassalTimers();
@@ -211,6 +212,22 @@ public class VassalManager {
                         if (c2 <= 0 || c2 >= CFG.core.getCivsSize() || CFG.core.getCiv(c2) == null || CFG.core.getCiv(c2).getNumOfProvs() <= 0) continue;
                         if (CFG.core.getCivsAtWar(c1, c2)) {
                             CFG.core.whitePeace(c1, c2);
+                            for (int w = CFG.core.getWarsSize() - 1; w >= 0; w--) {
+                                age.of.civilizations2.jakowski.lukasz.War_GameData war = CFG.core.getWar(w);
+                                if (war == null) continue;
+                                boolean opp1 = war.getIsInAggressors(c1) && war.getIsInDefenders(c2);
+                                boolean opp2 = war.getIsInAggressors(c2) && war.getIsInDefenders(c1);
+                                if (!opp1 && !opp2) continue;
+                                int toRemove = (!CFG.core.getCiv(c2).getIsPlayer()) ? c2 : c1;
+                                if (war.getIsInAggressors(toRemove)) {
+                                    war.removeAggressor(toRemove);
+                                } else {
+                                    war.removeDefender(toRemove);
+                                }
+                                if (war.getAggressorsSize() <= 0 || war.getDefendersSize() <= 0) {
+                                    CFG.core.removeWarData(w);
+                                }
+                            }
                             if (CFG.core.getCiv(c1).getRelationD(c2) < 25.0f) {
                                 CFG.core.getCiv(c1).setRelationD(c2, 25.0f);
                                 CFG.core.getCiv(c2).setRelationD(c1, 25.0f);
@@ -702,6 +719,7 @@ public class VassalManager {
             knownLords.remove(vassalCivID);
             vassalStartYear.remove(vassalCivID);
             vassalStartTurn.remove(vassalCivID);
+            saveVassalTimers();
 
             CFG.historyManager.addHistoryLog(new HistoryLog_Annexation(vassalCivID, lordCivID));
 
@@ -975,67 +993,77 @@ public class VassalManager {
                 if (CFG.core.getCiv(civID) == null || CFG.core.getCiv(civID).getIsPlayer()) return false;
                 if (!canFormCivWithVassals(civID, tag, true)) return false;
 
-                boolean prevAbsorb = absorbVassalProvsOnForm;
-                absorbVassalProvsOnForm = true;
-                try {
-                    Map<Integer, Integer> savedVassalOwners = new HashMap<Integer, Integer>();
-                    int size = CFG.formableCivs_GameData.getProvincesSize();
-                    for (int i = 0; i < size; i++) {
-                        int pID = CFG.formableCivs_GameData.getProvinceID(i);
-                        if (pID < 0 || CFG.core.getProv(pID) == null || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
-                        int owner = CFG.core.getProv(pID).getCivId();
-                        if (owner != civID && owner > 0 && owner < CFG.core.getCivsSize() && CFG.core.getCiv(owner).getPuppetOfCiv() == civID) {
-                            savedVassalOwners.put(pID, owner);
-                            CFG.core.getProv(pID).setCivId(civID, false);
-                        }
+                Map<Integer, Integer> savedVassalOwners = new HashMap<Integer, Integer>();
+                int size = CFG.formableCivs_GameData.getProvincesSize();
+                for (int i = 0; i < size; i++) {
+                    int pID = CFG.formableCivs_GameData.getProvinceID(i);
+                    if (pID < 0 || CFG.core.getProv(pID) == null || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
+                    int owner = CFG.core.getProv(pID).getCivId();
+                    if (owner != civID && owner > 0 && owner < CFG.core.getCivsSize() && CFG.core.getCiv(owner).getPuppetOfCiv() == civID) {
+                        savedVassalOwners.put(pID, owner);
+                        CFG.core.getProv(pID).setCivId(civID, false);
                     }
-
-                    boolean formed = CFG.formCiv(civID);
-                    if (formed) {
-                        double absorbedLoad = 0.0;
-                        for (Map.Entry<Integer, Integer> entry : savedVassalOwners.entrySet()) {
-                            int pID = entry.getKey();
-                            int vID = entry.getValue();
-                            int lordArmy = CFG.core.getProv(pID).getArmyCivID1(civID);
-                            int vArmy = CFG.core.getProv(pID).getArmyCivID1(vID);
-                            CFG.core.getProv(pID).updateArmy4(vID, 0);
-                            CFG.core.getProv(pID).updateArmy4(civID, lordArmy + vArmy);
-                            CFG.core.getProv(pID).setTrueOwnerOfProv(civID);
-                            CFG.core.getProv(pID).setCivId(civID, false);
-                            CFG.core.getProv(pID).setRevRisk(0.0f);
-                            if (CFG.core.getProv(pID).getCores() != null && !CFG.core.getProv(pID).getCores().getHaveACore(civID)) {
-                                CFG.core.getProv(pID).getCores().addNewCore(civID, GameCalendar.TURNID);
-                            }
-                            absorbedLoad += EmpireStabilityManager.getProvinceGovernanceCost(civID, pID);
-                        }
-                        if (absorbedLoad > 0.0) {
-                            EmpireStabilityManager.addFormableCapacityBonus(civID, (int)Math.round(absorbedLoad));
-                        }
-                        for (Integer vID : new java.util.HashSet<Integer>(savedVassalOwners.values())) {
-                            CFG.core.getCiv(vID).updateNumberOfUnits();
-                            if (CFG.core.getCiv(vID).getNumOfProvs() <= 0) {
-                                CFG.core.getCiv(vID).setNumberOfUnits(0);
-                                CFG.core.getCiv(vID).setPuppetOfCivId(vID);
-                                CFG.core.getCiv(civID).removeVassalN(vID);
-                                onVassalLiberated(vID);
-                            }
-                            CFG.core.buildCivilizationRegions(vID);
-                            CFG.core.buildCivilizationsRegions_TextOver(vID);
-                        }
-                        CFG.core.getCiv(civID).updateNumberOfUnits();
-                        CFG.core.buildCivilizationRegions(civID);
-                        CFG.core.buildCivilizationsRegions_TextOver(civID);
-                        syncVassalsWithLord(civID);
-                        CFG.map.getMpB().updateWorldMap_Shaders();
-                    } else {
-                        for (Map.Entry<Integer, Integer> entry : savedVassalOwners.entrySet()) {
-                            CFG.core.getProv(entry.getKey()).setCivId(entry.getValue(), false);
-                        }
-                    }
-                    return formed;
-                } finally {
-                    absorbVassalProvsOnForm = prevAbsorb;
                 }
+
+                boolean formed = CFG.formCiv(civID);
+                if (formed) {
+                    double absorbedLoad = 0.0;
+                    for (Map.Entry<Integer, Integer> entry : savedVassalOwners.entrySet()) {
+                        int pID = entry.getKey();
+                        int vID = entry.getValue();
+                        int lordArmy = CFG.core.getProv(pID).getArmyCivID1(civID);
+                        int vArmy = CFG.core.getProv(pID).getArmyCivID1(vID);
+                        CFG.core.getProv(pID).updateArmy4(vID, 0);
+                        CFG.core.getProv(pID).updateArmy4(civID, lordArmy + vArmy);
+                        CFG.core.getProv(pID).setTrueOwnerOfProv(civID);
+                        CFG.core.getProv(pID).setCivId(civID, false);
+                        CFG.core.getProv(pID).setRevRisk(0.0f);
+                        if (CFG.core.getProv(pID).getCores() != null && !CFG.core.getProv(pID).getCores().getHaveACore(civID)) {
+                            CFG.core.getProv(pID).getCores().addNewCore(civID, GameCalendar.TURNID);
+                        }
+                        absorbedLoad += EmpireStabilityManager.getProvinceGovernanceCost(civID, pID);
+                    }
+                    if (absorbedLoad > 0.0) {
+                        EmpireStabilityManager.addFormableCapacityBonus(civID, (int)Math.round(absorbedLoad));
+                    }
+                    for (Integer vID : new java.util.HashSet<Integer>(savedVassalOwners.values())) {
+                        CFG.core.getCiv(vID).updateNumberOfUnits();
+                        if (CFG.core.getCiv(vID).getNumOfProvs() <= 0) {
+                            for (int p = 0; p < CFG.core.getProvinSize(); p++) {
+                                int remArmy = CFG.core.getProv(p).getArmyCivID1(vID);
+                                if (remArmy > 0) {
+                                    CFG.core.getProv(p).updateArmy4(vID, 0);
+                                    CFG.core.getProv(p).updateArmy4(civID, CFG.core.getProv(p).getArmyCivID1(civID) + remArmy);
+                                }
+                            }
+                            CFG.core.getCiv(vID).setNumberOfUnits(0);
+                            CFG.core.getCiv(vID).setPuppetOfCivId(vID);
+                            CFG.core.getCiv(civID).removeVassalN(vID);
+                            onVassalLiberated(vID);
+                        } else {
+                            int vCap = CFG.core.getCiv(vID).getCapitalProvID();
+                            if (vCap < 0 || CFG.core.getProv(vCap) == null || CFG.core.getProv(vCap).getCivId() != vID) {
+                                int newCap = CFG.core.getCiv(vID).getProvID(0);
+                                if (newCap >= 0 && CFG.core.getProv(newCap) != null) {
+                                    CFG.core.getCiv(vID).setCapitalProvID(newCap);
+                                    CFG.core.getProv(newCap).setIsCapital(true);
+                                }
+                            }
+                        }
+                        CFG.core.buildCivilizationRegions(vID);
+                        CFG.core.buildCivilizationsRegions_TextOver(vID);
+                    }
+                    CFG.core.getCiv(civID).updateNumberOfUnits();
+                    CFG.core.buildCivilizationRegions(civID);
+                    CFG.core.buildCivilizationsRegions_TextOver(civID);
+                    syncVassalsWithLord(civID);
+                    CFG.map.getMpB().updateWorldMap_Shaders();
+                } else {
+                    for (Map.Entry<Integer, Integer> entry : savedVassalOwners.entrySet()) {
+                        CFG.core.getProv(entry.getKey()).setCivId(entry.getValue(), false);
+                    }
+                }
+                return formed;
             } catch (Exception ignored) {
                 return false;
             } finally {

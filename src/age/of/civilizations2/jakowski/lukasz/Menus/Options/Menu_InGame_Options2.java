@@ -198,18 +198,73 @@ public class Menu_InGame_Options2 extends Menu {
         }
 
         // 10. Тумблер Дикого режиму (хаос / реалізм)
-        menuElements.add(new Button_Classic_LR_Main(null, -1, buttonX, 0, buttonW, buttonH, true));
-        // 11. Зберегти поточні налаштування сценарію як пресет для нових ігор
-        menuElements.add(new Button_Classic_LR_Main(null, -1, buttonX, 0, buttonW, buttonH, true));
+        menuElements.add(new Button_Classic_LR_Main(null, -1, buttonX, 0, buttonW, buttonH, true) {
+            @Override
+            public void buildElemHover() {
+                ArrayList<MEHover_2E> nElements = new ArrayList<>();
+                List<ME_Hover_2Type> nData = new ArrayList<>();
+                boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                boolean wild = age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager.wildChaosMode;
+                nData.add(new ME_Hover_2Type_Text(
+                        isUkr ? (wild ? "Зараз: Дикий хаос (без гальм)" : "Зараз: Реалістичний баланс")
+                              : (wild ? "Current: Wild Chaos" : "Current: Realistic Balance"),
+                        wild ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_POSITIVE
+                ));
+                nElements.add(new MEHover_2E(nData));
+                nData = new ArrayList<>();
+                nData.add(new ME_Hover_2Type_Text(
+                        isUkr ? "Реалізм: логічні війни та стримані бунти. Хаос: агресія й повстання без обмежень."
+                              : "Realistic: measured wars & revolts. Chaos: unrestricted aggression & uprisings.",
+                        Color.WHITE
+                ));
+                nElements.add(new MEHover_2E(nData));
+                this.menuElemHover = new ME_Hover_v2(nElements);
+            }
+        });
+        // 11. Зберегти поточні налаштування сценарію як шаблон для нових ігор
+        menuElements.add(new Button_Classic_LR_Main(null, -1, buttonX, 0, buttonW, buttonH, true) {
+            @Override
+            public void buildElemHover() {
+                ArrayList<MEHover_2E> nElements = new ArrayList<>();
+                List<ME_Hover_2Type> nData = new ArrayList<>();
+                boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                nData.add(new ME_Hover_2Type_Text(
+                        isUkr ? "Запам'ятати поточні правила партії (агресивність, ядерну зброю, туман війни тощо)"
+                              : "Save current scenario rules (AI aggressiveness, nukes, fog of war, etc.)",
+                        CFG.COLOR_HOVER_TITLE
+                ));
+                nElements.add(new MEHover_2E(nData));
+                nData = new ArrayList<>();
+                nData.add(new ME_Hover_2Type_Text(
+                        isUkr ? "Автоматично підставлятиметься при старті кожної нової гри."
+                              : "Will be applied automatically whenever you start a new game.",
+                        Color.WHITE
+                ));
+                nElements.add(new MEHover_2E(nData));
+                this.menuElemHover = new ME_Hover_v2(nElements);
+            }
+        });
 
-        // Вертикальне розташування елементів по центру екрана
+        // Вертикальне розташування елементів по центру екрана (з адаптацією під 720p та високі UISCALE)
         int tempElementHeight = 0;
         for (int i = 0; i < menuElements.size(); ++i) {
             tempElementHeight += menuElements.get(i).getHeightE() + CFG.PADD;
         }
+        int maxAllowedH = CFG.GAMEHEIGHT - CFG.PADD * 4;
+        if (tempElementHeight > maxAllowedH && menuElements.size() > 1) {
+            int logoH = menuElements.get(0).getHeightE();
+            int countButtons = menuElements.size() - 1;
+            int availForButtons = Math.max(countButtons * 24, maxAllowedH - logoH - CFG.PADD * menuElements.size());
+            int scaledBtnH = Math.max(24, availForButtons / countButtons);
+            tempElementHeight = logoH + CFG.PADD;
+            for (int i = 1; i < menuElements.size(); ++i) {
+                menuElements.get(i).setHeightE(scaledBtnH);
+                tempElementHeight += scaledBtnH + CFG.PADD;
+            }
+        }
         int tempY = 0;
         for (int i = 0; i < menuElements.size(); ++i) {
-            menuElements.get(i).setPosY(CFG.GAMEHEIGHT / 2 - tempElementHeight / 2 + tempY);
+            menuElements.get(i).setPosY(Math.max(CFG.PADD * 2, CFG.GAMEHEIGHT / 2 - tempElementHeight / 2) + tempY);
             tempY += menuElements.get(i).getHeightE() + CFG.PADD;
         }
 
@@ -236,11 +291,14 @@ public class Menu_InGame_Options2 extends Menu {
         boolean wild = age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager.wildChaosMode;
         this.getMenuElem(10).setTextE(
                 isUkr
-                        ? (wild ? "[ВКЛ] Дикий режим (Хаос)" : "[ВИКЛ] Дикий режим (Реалізм)")
-                        : (wild ? "[ON] Wild Chaos Mode" : "[OFF] Wild Chaos Mode (Realistic)")
+                        ? (wild ? "Режим: Дикий хаос (УВІМК.)" : "Режим: Реалізм (стандарт)")
+                        : (wild ? "Mode: Wild Chaos (ON)" : "Mode: Realistic (Default)")
         );
+        boolean hasPreset = new java.io.File("new_game_preset.cfg").exists();
         this.getMenuElem(11).setTextE(
-                isUkr ? "Зберегти пресет нової гри" : "Save New Game Preset"
+                isUkr
+                        ? (hasPreset ? "Оновити шаблон нової гри" : "Зберегти шаблон нової гри")
+                        : (hasPreset ? "Update New Game Preset" : "Save New Game Preset")
         );
     }
 

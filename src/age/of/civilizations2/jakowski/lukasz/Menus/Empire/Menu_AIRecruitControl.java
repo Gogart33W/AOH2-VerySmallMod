@@ -90,7 +90,7 @@ public class Menu_AIRecruitControl extends Menu {
         int leftMargin = CFG.CIV_INFO_MENU_WIDTH + CFG.PADD * 3;
         int topY = IMGManager.getIMG(Images.topBar).getHeight() + CFG.PADD * 2;
         int maxW = Math.max(260, CFG.GAMEWIDTH - leftMargin - CFG.PADD * 3);
-        int panelW = Math.min(440, maxW);
+        int panelW = Math.min(Math.round(440f * Math.max(1.0f, CFG.GUI_SCALE / 2.0f)), maxW);
         int btnH = Math.max(28, CFG.BUTTON_H * 7 / 10);
         int titleH = Math.max(24, CFG.BUTTON_H * 3 / 5);
 
@@ -101,8 +101,8 @@ public class Menu_AIRecruitControl extends Menu {
         int curY = 0;
         if (AIRecruitManager.selectForbiddenMode) {
             String title = isUkr
-                    ? ("ВИБІР ПРОВІНЦІЙ БЕЗ ПРИЗОВУ ШІ (" + lastCount + ")")
-                    : ("NO-RECRUIT PROVINCE SELECTION (" + lastCount + ")");
+                    ? ("ПРОВІНЦІЇ БЕЗ НАЙМУ ШІ (" + lastCount + ") — клік по карті")
+                    : ("NO-RECRUIT PROVINCES (" + lastCount + ") — click map");
             menuElements.add(new TextTitleStyle(title, -1, 0, curY, panelW, titleH));
             curY += titleH + CFG.PADD;
 
@@ -120,20 +120,20 @@ public class Menu_AIRecruitControl extends Menu {
             this.idBtn1 = menuElements.size() - 1;
             curY += btnH;
         } else {
-            String title = isUkr ? "КОНТРОЛЬ ПРИЗОВУ ШІ" : "AI RECRUITMENT CONTROL";
+            String title = isUkr ? "КОНТРОЛЬ НАЙМУ ШІ" : "AI RECRUITMENT CONTROL";
             menuElements.add(new TextTitleStyle(title, -1, 0, curY, panelW, titleH));
             curY += titleH + CFG.PADD;
 
             String toggleLbl = AIRecruitManager.blockPlayerAIRecruit
-                    ? (isUkr ? "[ЗАБОРОНЕНО] ШІ не призиває армії" : "[FORBIDDEN] AI Never Recruits")
-                    : (isUkr ? "[ДОЗВОЛЕНО] ШІ може призивати" : "[ALLOWED] AI Can Recruit");
+                    ? (isUkr ? "ЗАБОРОНЕНО — ШІ не наймає військо" : "FORBIDDEN — AI Never Recruits")
+                    : (isUkr ? "ДОЗВОЛЕНО — ШІ може наймати" : "ALLOWED — AI Can Recruit");
             menuElements.add(new Button_Classic(toggleLbl, -1, 0, curY, panelW, btnH, true));
             this.idBtn0 = menuElements.size() - 1;
             curY += btnH + CFG.PADD;
 
             String pickLbl = isUkr
-                    ? ("Заборонити в окремих пров. на карті (" + lastCount + ")")
-                    : ("Select Forbidden Provinces on Map (" + lastCount + ")");
+                    ? ("Заборонити в окремих пров. (" + lastCount + ")")
+                    : ("Select Forbidden Provinces (" + lastCount + ")");
             menuElements.add(new Button_Classic(pickLbl, -1, 0, curY, panelW, btnH, !AIRecruitManager.blockPlayerAIRecruit));
             this.idBtn1 = menuElements.size() - 1;
             curY += btnH;

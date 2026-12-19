@@ -120,7 +120,8 @@ public class Menu_PeaceTreaty extends Menu {
                 boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
                 String fTag = this.formableTags.get(0);
                 String fName = CFG.lang.getCiv(fTag);
-                String btnTxt = (isUkr ? "Для формування: " : "Formable: ") + fName;
+                String btnTxt = (isUkr ? "Для формування: " : "Formable: ") + fName
+                        + (this.formableTags.size() > 1 ? (" (1/" + this.formableTags.size() + ")") : "");
                 int btnW = Math.min(CFG.BUTTON_W * 3, Math.max(CFG.BUTTON_W * 2, CFG.GAMEWIDTH / 4));
                 int nextW = (this.formableTags.size() > 1) ? CFG.BUTTON_H : 0;
                 int totalW = btnW + (nextW > 0 ? (nextW + CFG.PADD) : 0);
@@ -151,7 +152,21 @@ public class Menu_PeaceTreaty extends Menu {
                 this.idFormableTakeBtn = menuElements.size() - 1;
 
                 if (this.formableTags.size() > 1) {
-                    menuElements.add(new Button_Game(">", -1, startX + btnW + CFG.PADD, btnY, nextW));
+                    menuElements.add(new Button_Game(">", -1, startX + btnW + CFG.PADD, btnY, nextW) {
+                        @Override
+                        public void buildElemHover() {
+                            boolean ukr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                            ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                            ArrayList<ME_Hover_2Type> nData = new ArrayList<ME_Hover_2Type>();
+                            nData.add(new ME_Hover_2Type_Text(
+                                    ukr ? "Наступна доступна для формування держава (" + ((selectedFormableIdx % formableTags.size()) + 1) + "/" + formableTags.size() + ")"
+                                        : "Next available formable civilization (" + ((selectedFormableIdx % formableTags.size()) + 1) + "/" + formableTags.size() + ")",
+                                    CFG.COLOR_HOVER_TITLE
+                            ));
+                            nElements.add(new MEHover_2E(nData));
+                            this.menuElemHover = new ME_Hover_v2(nElements);
+                        }
+                    });
                     this.idFormableNextBtn = menuElements.size() - 1;
                 }
             }

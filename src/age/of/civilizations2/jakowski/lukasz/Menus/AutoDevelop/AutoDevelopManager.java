@@ -80,7 +80,7 @@ public class AutoDevelopManager {
             case PRIO_ECONOMY:
                 return isUkr ? "Економіка" : "Economy";
             case PRIO_DEVELOPMENT:
-                return isUkr ? "Дослідження" : "Research";
+                return isUkr ? "Розвиток" : "Development";
             default:
                 return "";
         }
@@ -567,22 +567,22 @@ public class AutoDevelopManager {
 
                     StringBuilder sb = new StringBuilder();
                     if (isUkr) {
-                        sb.append("Виконано ").append(totalActions).append(" дій");
+                        sb.append("Виконано дій: ").append(totalActions);
                         sb.append(" (");
                         boolean first = true;
                         if (countAssimilate > 0) { sb.append(countAssimilate).append(" асим."); first = false; }
-                        if (countCores > 0) { if (!first) sb.append(", "); sb.append(countCores).append(" нац. ядер"); first = false; }
+                        if (countCores > 0) { if (!first) sb.append(", "); sb.append(countCores).append(" ядер"); first = false; }
                         if (countFestival > 0) { if (!first) sb.append(", "); sb.append(countFestival).append(" ярм."); first = false; }
                         if (countEconomy > 0) { if (!first) sb.append(", "); sb.append(countEconomy).append(" екон."); first = false; }
                         if (countDev > 0) { if (!first) sb.append(", "); sb.append(countDev).append(" розв."); first = false; }
                         if (countBuildings > 0) { if (!first) sb.append(", "); sb.append(countBuildings).append(" споруд"); first = false; }
                         if (countVassals > 0) { if (!first) sb.append(", "); sb.append(countVassals).append(" васал."); }
                         sb.append(") | ");
-                        if (spentMove > 0) sb.append("-").append(CFG.getPrecision2(spentMove, 10)).append(" ходів ");
+                        if (spentMove > 0) sb.append("-").append(CFG.getPrecision2(spentMove, 10)).append(" руху ");
                         if (spentDiplo > 0) sb.append("-").append(CFG.getPrecision2(spentDiplo, 10)).append(" дипл. ");
                         if (spentGold > 0) sb.append("-").append(spentGold).append(" зол.");
                     } else {
-                        sb.append("Done ").append(totalActions).append(" actions");
+                        sb.append("Actions done: ").append(totalActions);
                         sb.append(" (");
                         boolean first = true;
                         if (countAssimilate > 0) { sb.append(countAssimilate).append(" assim."); first = false; }
@@ -602,8 +602,8 @@ public class AutoDevelopManager {
                 } else if (!isTurnAuto) {
                     // Якщо користувач натиснув вручну і дій 0 — пояснюємо причину
                     String reason = isUkr
-                            ? "Всі провінції вже відповідають цілям (100% стаб., щастя та екон.), або увімкнено резерв ресурсів"
-                            : "All provinces already meet targets, or resource safety reserve is active";
+                            ? "Усі провінції вже досягли заданих цілей або спрацював резерв ресурсів"
+                            : "All provinces already meet your targets, or resource safety reserve is active";
                     CFG.toastM.addM(reason, CFG.COLOR_GOLD);
                     CFG.toastM.setTimeInView(3500);
                 }
@@ -693,11 +693,13 @@ public class AutoDevelopManager {
 
                     // 3. Ярмарки / підвищення щастя у васала
                     lordGold = CFG.core.getCiv(lordCivID).getGold();
-                    if (autoFestival && lordGold >= minGoldReserve + 200L) {
+                    if (autoFestival && lordGold >= minGoldReserve + 200L
+                            && CFG.core.getCiv(lordCivID).getMovemPoints() >= 4 + minMovePointsReserve) {
                         float maxHappi = (float)targetHappiness / 100.0f;
                         float curHappi = CFG.core.getProv(pID).getHappi();
                         if (curHappi < maxHappi) {
                             CFG.core.getCiv(lordCivID).setGold(lordGold - 200L);
+                            CFG.core.getCiv(lordCivID).setMovementPoints(CFG.core.getCiv(lordCivID).getMovemPoints() - 4);
                             CFG.core.getProv(pID).setHappi(Math.min(1.0f, curHappi + 0.08f));
                             float curRev = CFG.core.getProv(pID).getRevRisk();
                             if (curRev > 0.0f) {
@@ -830,7 +832,7 @@ public class AutoDevelopManager {
 
             for (int i = 0; i < numOfProvs; i++) {
                 int pID = CFG.core.getCiv(civID).getProvID(i);
-                if (pID < 0 || CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).isOccupied()) continue;
+                if (pID < 0 || CFG.core.getProv(pID) == null || CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).isOccupied()) continue;
 
                 int army = CFG.core.getProv(pID).getArmyCivID1(civID);
                 if (army <= SAFE_GARRISON) continue;

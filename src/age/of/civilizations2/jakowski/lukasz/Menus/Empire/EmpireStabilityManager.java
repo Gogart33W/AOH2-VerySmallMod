@@ -717,12 +717,13 @@ public class EmpireStabilityManager {
         float avgHappi = (float)(sumHappi / (double)validProvs);
         boolean atWar = CFG.core.getCiv(civID).isAtWarC();
         int lordReligion = CFG.core.getCiv(civID).getReligionID();
+        int weariness = getWarWeariness(civID);
 
-        // Якщо держава компактна (в межах ліміту) і люди щасливі — штрафів немає
+        // Якщо держава компактна (в межах ліміту), люди щасливі і немає втоми від війни — штрафів немає
         boolean isOverextended = overRatio > 0.0f;
         boolean poorLiving = avgHappi < 0.62f;
 
-        if (!isOverextended && !poorLiving && subjugatedRatio < 0.35f) {
+        if (!isOverextended && !poorLiving && subjugatedRatio < 0.35f && weariness < 25) {
             if (!wildChaosMode) {
                 for (int i = 0; i < numProvs; i++) {
                     int pID = CFG.core.getCiv(civID).getProvID(i);
@@ -737,9 +738,11 @@ public class EmpireStabilityManager {
         }
 
         float effectiveOverRatio = wildChaosMode ? overRatio : Math.max(0.0f, overRatio - 0.10f);
+        float wearinessPressure = (weariness >= 20) ? Math.min(0.16f, (float)(weariness - 20) * 0.002f) : 0.0f;
         float empirePressure = Math.min(1.5f, effectiveOverRatio * (wildChaosMode ? 0.50f : 0.30f))
                 + subjugatedRatio * (wildChaosMode ? 0.35f : 0.20f)
-                + (atWar ? (wildChaosMode ? 0.12f : 0.06f) : 0.0f);
+                + (atWar ? (wildChaosMode ? 0.12f : 0.06f) : 0.0f)
+                + wearinessPressure;
 
         for (int i = 0; i < numProvs; i++) {
             int pID = CFG.core.getCiv(civID).getProvID(i);
@@ -802,8 +805,7 @@ public class EmpireStabilityManager {
             // Провінції зі стабільністю >= 90% повстають ЛИШЕ у вкрай критичних випадках
             // (екстремальні податки, затяжні війни, критично низьке щастя).
             float taxLvl = CFG.core.getCiv(civID).getTaxationLvl();
-            int weariness = getWarWeariness(civID);
-            boolean extremeCrisis = (avgHappi < 0.42f || happi < 0.38f || taxLvl >= 1.35f || (atWar && weariness >= 35 && overRatio >= 0.50f));
+            boolean extremeCrisis = (avgHappi < 0.42f || happi < 0.38f || taxLvl >= 0.88f || (atWar && weariness >= 35 && overRatio >= 0.50f));
 
             if (stab >= 0.90f && !extremeCrisis) {
                 if (revRisk > 0.0f) {
@@ -1119,20 +1121,25 @@ public class EmpireStabilityManager {
                 }
             }
 
-            int totalProvs = CFG.core.getProvinSize();
-            for (int p = 0; p < totalProvs; p++) {
-                if (CFG.core.getProv(p) == null) continue;
-                int rem = CFG.core.getProv(p).getArmyCivID1(dupCivID);
-                if (rem > 0) {
-                    CFG.core.getProv(p).updateArmy4(dupCivID, 0);
-                    CFG.core.getProv(p).updateArmy4(targetCivID, CFG.core.getProv(p).getArmyCivID1(targetCivID) + rem);
+            if (CFG.core.getCiv(dupCivID).getNumOfProvs() <= 0) {
+                CFG.core.getCiv(dupCivID).setPuppetOfCivId(dupCivID);
+                age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.onVassalLiberated(dupCivID);
+            } else {
+                int dCap = CFG.core.getCiv(dupCivID).getCapitalProvID();
+                if (dCap < 0 || CFG.core.getProv(dCap) == null || CFG.core.getProv(dCap).getCivId() != dupCivID) {
+                    int newCap = CFG.core.getCiv(dupCivID).getProvID(0);
+                    if (newCap >= 0 && CFG.core.getProv(newCap) != null) {
+                        CFG.core.getCiv(dupCivID).setCapitalProvID(newCap);
+                        CFG.core.getProv(newCap).setIsCapital(true);
+                    }
                 }
             }
-
-            CFG.core.getCiv(dupCivID).setPuppetOfCivId(dupCivID);
-            age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.onVassalLiberated(dupCivID);
             CFG.core.getCiv(dupCivID).updateNumberOfUnits();
             CFG.core.getCiv(targetCivID).updateNumberOfUnits();
+            CFG.core.buildCivilizationRegions(dupCivID);
+            CFG.core.buildCivilizationRegions(targetCivID);
+            CFG.core.buildCivilizationsRegions_TextOver(dupCivID);
+            CFG.core.buildCivilizationsRegions_TextOver(targetCivID);
         } catch (Exception ignored) {
         }
     }
@@ -1207,8 +1214,8 @@ public class EmpireStabilityManager {
             if (decID == DEC_TAX_RELIEF) {
                 cd = 15;
                 float tax = CFG.core.getCiv(civID).getTaxationLvl();
-                if (tax > 1.0f) {
-                    CFG.core.getCiv(civID).setTaxationLvl(Math.max(0.85f, tax - 0.15f));
+                if (tax > 0.25f) {
+                    CFG.core.getCiv(civID).setTaxationLvl(Math.max(0.20f, tax - 0.15f));
                 }
                 for (Integer pID : provs) {
                     float h = CFG.core.getProv(pID).getHappi();
@@ -1260,6 +1267,21 @@ public class EmpireStabilityManager {
             if (!silent) {
                 CFG.menus.updateInGameTopAll(civID);
                 CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
+                if (CFG.toastM != null && CFG.lang != null) {
+                    boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                    String toastMsg;
+                    if (decID == DEC_TAX_RELIEF) {
+                        toastMsg = isUkr ? "Податки знижено — напруга в провінціях спадає." : "Taxes lowered — unrest is easing.";
+                    } else if (decID == DEC_INTEGRATION) {
+                        toastMsg = isUkr ? "Програму інтеграції запущено в найнестабільніших землях." : "Integration campaign launched in unstable provinces.";
+                    } else if (decID == DEC_PACIFICATION) {
+                        toastMsg = isUkr ? "Війська навели порядок у бунтівних провінціях." : "Troops restored order in rebellious provinces.";
+                    } else {
+                        toastMsg = isUkr ? "Регіональні поступки заспокоїли місцеве населення." : "Regional concessions calmed local unrest.";
+                    }
+                    CFG.toastM.addM(toastMsg, CFG.COLOR_POSITIVE);
+                    CFG.toastM.setTimeInView(3500);
+                }
             }
             return true;
         } catch (Exception ignored) {

@@ -9,6 +9,7 @@ import age.of.civilizations2.jakowski.lukasz.Core.Core;
 import age.of.civilizations2.jakowski.lukasz.IMGManager;
 import age.of.civilizations2.jakowski.lukasz.Images;
 import age.of.civilizations2.jakowski.lukasz.Menu;
+import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.*;
 import age.of.civilizations2.jakowski.lukasz.TextB.Texts.TextStyle;
 import age.of.civilizations2.jakowski.lukasz.TextB.Texts.TextTitleStyle;
 import com.badlogic.gdx.graphics.Color;
@@ -164,6 +165,23 @@ public class Menu_InGame_AnnexVassal extends Menu {
             @Override
             public boolean getIsClickable() {
                 return currentStatus != null && currentStatus.canAnnex;
+            }
+
+            @Override
+            public void buildElemHover() {
+                ArrayList<MEHover_2E> nElements = new ArrayList<>();
+                List<ME_Hover_2Type> nData = new ArrayList<>();
+                boolean ukr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                boolean ok = (currentStatus != null && currentStatus.canAnnex);
+                nData.add(new ME_Hover_2Type_Text(
+                        ok ? (ukr ? "Усі умови виконано: землі васала увійдуть до вашої держави як національні."
+                                  : "All requirements met: vassal provinces will integrate as your cores.")
+                           : (ukr ? "Заблоковано: виконайте всі умови вище, щоб приєднати васала мирно."
+                                  : "Locked: fulfill all requirements above to annex this vassal."),
+                        ok ? CFG.COLOR_POSITIVE : CFG.COLOR_NEGATIVE_2
+                ));
+                nElements.add(new MEHover_2E(nData));
+                this.menuElemHover = new ME_Hover_v2(nElements);
             }
         };
         menuElements.add(confirmBtn);

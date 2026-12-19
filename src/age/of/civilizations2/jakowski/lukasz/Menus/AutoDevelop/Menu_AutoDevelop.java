@@ -7,6 +7,7 @@ import age.of.civilizations2.jakowski.lukasz.Civilization;
 import age.of.civilizations2.jakowski.lukasz.IMGManager;
 import age.of.civilizations2.jakowski.lukasz.Images;
 import age.of.civilizations2.jakowski.lukasz.Menu;
+import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.*;
 import age.of.civilizations2.jakowski.lukasz.Renderer;
 import age.of.civilizations2.jakowski.lukasz.SFXManager;
 import age.of.civilizations2.jakowski.lukasz.TextB.Texts.TextTitleStyle;
@@ -536,14 +537,7 @@ public class Menu_AutoDevelop extends Menu {
     public void rebuild() {
         boolean wasVisible = this.getVisibleM();
         List<MenuElemUI> menuElements = new ArrayList<MenuElemUI>();
-        // Якщо мова Українська або Російська (або невизначена) - відображаємо рідну локалізацію
-        boolean isUkr = true;
-        if (CFG.lang != null && CFG.lang.get("LANGUAGENAME") != null) {
-            String lName = CFG.lang.get("LANGUAGENAME").toLowerCase();
-            if (!lName.contains("укра") && !lName.contains("русс") && !lName.contains("russ")) {
-                isUkr = false;
-            }
-        }
+        boolean isUkr = (CFG.lang != null && "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME")));
 
         int gw = CFG.GAMEWIDTH;
         int gh = CFG.GAMEHEIGHT;
@@ -695,7 +689,7 @@ public class Menu_AutoDevelop extends Menu {
         String d1 = (isUkr ? "Асиміляція: " : "Assim: ") + needAssi;
         String d2 = (isUkr ? "Ярмарки: " : "Fest: ") + needFest;
         String d3 = (isUkr ? "Економіка: " : "Eco: ") + needEco;
-        String d4 = (isUkr ? "Дослідження: " : "Dev: ") + needDev;
+        String d4 = (isUkr ? "Розвиток: " : "Dev: ") + needDev;
 
         Color alertCol = new Color(0.92f, 0.78f, 0.35f, 1.0f);
         int diagCellW = (menuW - statusGap * 3) / 4;
@@ -717,9 +711,22 @@ public class Menu_AutoDevelop extends Menu {
 
         // 5. Головний майстер-перемикач (великий банер з checked градієнтом)
         String masterText = isUkr 
-                ? (AutoDevelopManager.autoDevelopEnabled ? "[ВКЛ] АВТО-РОЗВИТОК УВІМКНЕНО (ПРАЦЮЄ ЩОХОДУ)" : "[ВИКЛ] АВТО-РОЗВИТОК ВИМКНЕНО")
-                : (AutoDevelopManager.autoDevelopEnabled ? "[ON] AUTO-DEVELOPMENT RUNS EVERY TURN" : "[OFF] AUTO-DEVELOPMENT DISABLED");
-        DevButton masterBtn = new DevButton(fitText(masterText, menuW - padText * 2), -1, startX, curY, menuW, masterBtnH, true, AutoDevelopManager.autoDevelopEnabled, DevButton.ButtonType.MASTER);
+                ? (AutoDevelopManager.autoDevelopEnabled ? "УВІМК. — Авторозвиток працює щоходу" : "ВИМК. — Авторозвиток призупинено")
+                : (AutoDevelopManager.autoDevelopEnabled ? "ON — Auto-Development runs every turn" : "OFF — Auto-Development paused");
+        DevButton masterBtn = new DevButton(fitText(masterText, menuW - padText * 2), -1, startX, curY, menuW, masterBtnH, true, AutoDevelopManager.autoDevelopEnabled, DevButton.ButtonType.MASTER) {
+            @Override
+            public void buildElemHover() {
+                ArrayList<MEHover_2E> nElements = new ArrayList<>();
+                List<ME_Hover_2Type> nData = new ArrayList<>();
+                nData.add(new ME_Hover_2Type_Text(
+                        isUkr ? "Наприкінці кожного ходу автоматично інвестує в обрані напрямки в межах вашого резерву."
+                              : "Automatically invests in selected areas at turn end while keeping your safety reserves.",
+                        CFG.COLOR_HOVER_TITLE
+                ));
+                nElements.add(new MEHover_2E(nData));
+                this.menuElemHover = new ME_Hover_v2(nElements);
+            }
+        };
         menuElements.add(masterBtn);
         this.idToggleMaster = menuElements.size() - 1;
         curY += masterBtnH + gapL;
@@ -752,8 +759,8 @@ public class Menu_AutoDevelop extends Menu {
 
         // --- РЯДОК 2: АСИМІЛЯЦІЯ / ПРІОРИТЕТ 1 ---
         String assiText = isUkr 
-                ? (AutoDevelopManager.autoAssimilate ? "[ВКЛ] Асиміляція (до 100% стабільності)" : "[ВИКЛ] Асиміляція (стабільність)")
-                : (AutoDevelopManager.autoAssimilate ? "[ON] Assimilation (to 100% stability)" : "[OFF] Assimilation");
+                ? (AutoDevelopManager.autoAssimilate ? "УВІМК.: Асиміляція (до 100% стаб.)" : "ВИМК.: Асиміляція провінцій")
+                : (AutoDevelopManager.autoAssimilate ? "ON: Assimilation (to 100% stability)" : "OFF: Assimilation");
         DevButton assiBtn = new DevButton(fitText(assiText, colW - padText), -1, col1X, leftY, colW, btnH, true, AutoDevelopManager.autoAssimilate, DevButton.ButtonType.TOGGLE);
         menuElements.add(assiBtn);
         this.idToggleAssimilate = menuElements.size() - 1;
@@ -764,8 +771,8 @@ public class Menu_AutoDevelop extends Menu {
 
         // --- РЯДОК 3: ЯРМАРКИ / ПРІОРИТЕТ 2 ---
         String festText = isUkr 
-                ? (AutoDevelopManager.autoFestival ? "[ВКЛ] Проведення ярмарок (щастя)" : "[ВИКЛ] Проведення ярмарок (щастя)")
-                : (AutoDevelopManager.autoFestival ? "[ON] Organize Festivals (happiness)" : "[OFF] Organize Festivals (happiness)");
+                ? (AutoDevelopManager.autoFestival ? "УВІМК.: Проведення ярмарків (щастя)" : "ВИМК.: Проведення ярмарків (щастя)")
+                : (AutoDevelopManager.autoFestival ? "ON: Organize Festivals (happiness)" : "OFF: Organize Festivals (happiness)");
         DevButton festBtn = new DevButton(fitText(festText, colW - padText), -1, col1X, leftY, colW, btnH, true, AutoDevelopManager.autoFestival, DevButton.ButtonType.TOGGLE);
         menuElements.add(festBtn);
         this.idToggleFestival = menuElements.size() - 1;
@@ -774,10 +781,10 @@ public class Menu_AutoDevelop extends Menu {
         this.addPriorityRow(menuElements, 1, col2X, rightY, prioNameW, upDownW, btnH, prioGap, isUkr, padText);
         rightY += btnH + gapM;
 
-        // --- РЯДОК 4: НАУКА / ПРІОРИТЕТ 3 ---
+        // --- РЯДОК 4: РОЗВИТОК / ПРІОРИТЕТ 3 ---
         String devText = isUkr 
-                ? (AutoDevelopManager.autoInvestDevelopment ? "[ВКЛ] Дослідження (до рівня науки)" : "[ВИКЛ] Дослідження (наука)")
-                : (AutoDevelopManager.autoInvestDevelopment ? "[ON] Research (to Civ Tech Level)" : "[OFF] Research Development");
+                ? (AutoDevelopManager.autoInvestDevelopment ? "УВІМК.: Розвиток (до рівня науки)" : "ВИМК.: Розвиток провінцій")
+                : (AutoDevelopManager.autoInvestDevelopment ? "ON: Development (to Civ Tech Level)" : "OFF: Province Development");
         DevButton devBtn = new DevButton(fitText(devText, colW - padText), -1, col1X, leftY, colW, btnH, true, AutoDevelopManager.autoInvestDevelopment, DevButton.ButtonType.TOGGLE);
         menuElements.add(devBtn);
         this.idToggleDevelopment = menuElements.size() - 1;
@@ -788,8 +795,8 @@ public class Menu_AutoDevelop extends Menu {
 
         // --- РЯДОК 5: ЕКОНОМІКА / ПРІОРИТЕТ 4 ---
         String ecoText = isUkr 
-                ? (AutoDevelopManager.autoInvestEconomy ? "[ВКЛ] Розвиток економіки (інвестиції)" : "[ВИКЛ] Розвиток економіки (інвестиції)")
-                : (AutoDevelopManager.autoInvestEconomy ? "[ON] Economy Investments" : "[OFF] Economy Investments");
+                ? (AutoDevelopManager.autoInvestEconomy ? "УВІМК.: Розвиток економіки" : "ВИМК.: Розвиток економіки")
+                : (AutoDevelopManager.autoInvestEconomy ? "ON: Economy Investments" : "OFF: Economy Investments");
         DevButton ecoBtn = new DevButton(fitText(ecoText, colW - padText), -1, col1X, leftY, colW, btnH, true, AutoDevelopManager.autoInvestEconomy, DevButton.ButtonType.TOGGLE);
         menuElements.add(ecoBtn);
         this.idToggleEconomy = menuElements.size() - 1;
@@ -808,9 +815,15 @@ public class Menu_AutoDevelop extends Menu {
         // 3 пресети на повну ширину правої колонки, короткі назви через fitText
         int presetGap = Math.max(6, Math.round(6f + 2f * hRatio));
         int pPresetW = (colW - presetGap * 2) / 3;
-        boolean isBal = (AutoDevelopManager.priorities[0] == AutoDevelopManager.PRIO_ASSIMILATE && AutoDevelopManager.priorities[1] == AutoDevelopManager.PRIO_FESTIVAL);
-        boolean isEco = (AutoDevelopManager.priorities[0] == AutoDevelopManager.PRIO_ECONOMY);
-        boolean isStab = (AutoDevelopManager.priorities[0] == AutoDevelopManager.PRIO_ASSIMILATE && AutoDevelopManager.priorities[1] == AutoDevelopManager.PRIO_DEVELOPMENT);
+        boolean isBal = (AutoDevelopManager.priorities[0] == AutoDevelopManager.PRIO_ASSIMILATE
+                && AutoDevelopManager.priorities[1] == AutoDevelopManager.PRIO_FESTIVAL
+                && AutoDevelopManager.priorities[2] == AutoDevelopManager.PRIO_ECONOMY
+                && AutoDevelopManager.priorities[3] == AutoDevelopManager.PRIO_DEVELOPMENT);
+        boolean isEco = (AutoDevelopManager.priorities[0] == AutoDevelopManager.PRIO_ECONOMY
+                && AutoDevelopManager.priorities[1] == AutoDevelopManager.PRIO_DEVELOPMENT);
+        boolean isStab = (AutoDevelopManager.priorities[0] == AutoDevelopManager.PRIO_ASSIMILATE
+                && AutoDevelopManager.priorities[1] == AutoDevelopManager.PRIO_DEVELOPMENT
+                && AutoDevelopManager.priorities[2] == AutoDevelopManager.PRIO_FESTIVAL);
 
         String tBal = fitText(isUkr ? "Баланс" : "Balance", pPresetW - padText);
         String tEco = fitText(isUkr ? "Економіка" : "Economy", pPresetW - padText);
@@ -865,7 +878,7 @@ public class Menu_AutoDevelop extends Menu {
         int res4W = (colW - resLabelW - resBtnGap * 4) / 4;
         int resStep = res4W + resBtnGap;
 
-        String resMovesTitle = isUkr ? "Ходи:" : "Moves:";
+        String resMovesTitle = isUkr ? "Резерв руху:" : "Moves Res.:";
         menuElements.add(new InfoCell(fitText(resMovesTitle, resLabelW - padText), col2X, rightY, resLabelW, smallBtnH));
 
         DevButton rM0 = new DevButton("0.0", -1, col2X + resLabelW + resBtnGap, rightY, res4W, smallBtnH, true, AutoDevelopManager.minMovePointsReserve == 0, DevButton.ButtonType.SELECTOR);
@@ -887,15 +900,15 @@ public class Menu_AutoDevelop extends Menu {
 
         // --- РЯДОК 8: АВТО-БУДІВНИЦТВО / РЕЗЕРВ ЗОЛОТА ---
         String buildText = isUkr 
-                ? (AutoDevelopManager.autoBuildInfrastructure ? "[ВКЛ] Будівництво (майстерні та наука)" : "[ВИКЛ] Будівництво (інфраструктура)")
-                : (AutoDevelopManager.autoBuildInfrastructure ? "[ON] Auto-Building (Workshops & Tech)" : "[OFF] Auto-Building");
+                ? (AutoDevelopManager.autoBuildInfrastructure ? "УВІМК.: Будівництво (майстерні, бібліотеки)" : "ВИМК.: Будівництво інфраструктури")
+                : (AutoDevelopManager.autoBuildInfrastructure ? "ON: Auto-Building (Workshops & Tech)" : "OFF: Auto-Building");
         DevButton buildBtn = new DevButton(fitText(buildText, colW - padText), -1, col1X, leftY, colW, smallBtnH, true, AutoDevelopManager.autoBuildInfrastructure, DevButton.ButtonType.TOGGLE);
         menuElements.add(buildBtn);
         this.idToggleAutoBuild = menuElements.size() - 1;
         leftY += smallBtnH + gapM;
 
         // Резерв золота (підпис InfoCell, лише вибране значення має checked стиль)
-        String resGoldTitle = isUkr ? "Золото:" : "Gold:";
+        String resGoldTitle = isUkr ? "Резерв зол.:" : "Gold Res.:";
         menuElements.add(new InfoCell(fitText(resGoldTitle, resLabelW - padText), col2X, rightY, resLabelW, smallBtnH));
 
         DevButton rG0 = new DevButton("0", -1, col2X + resLabelW + resBtnGap, rightY, res4W, smallBtnH, true, AutoDevelopManager.minGoldReserve == 0, DevButton.ButtonType.SELECTOR);
@@ -917,15 +930,28 @@ public class Menu_AutoDevelop extends Menu {
 
         // --- РЯДОК 9: СПОВІЩЕННЯ / ДЕМОБІЛІЗАЦІЯ АРМІЙ В ТИЛУ ---
         String notifText = isUkr 
-                ? (AutoDevelopManager.showNotifications ? "[ВКЛ] Сповіщення про виконані дії" : "[ВИКЛ] Сповіщення про виконані дії")
-                : (AutoDevelopManager.showNotifications ? "[ON] Action Notifications" : "[OFF] Action Notifications");
+                ? (AutoDevelopManager.showNotifications ? "УВІМК.: Сповіщення про дії" : "ВИМК.: Сповіщення про дії")
+                : (AutoDevelopManager.showNotifications ? "ON: Action Notifications" : "OFF: Action Notifications");
         DevButton notifBtn = new DevButton(fitText(notifText, colW - padText), -1, col1X, leftY, colW, smallBtnH, true, AutoDevelopManager.showNotifications, DevButton.ButtonType.TOGGLE);
         menuElements.add(notifBtn);
         this.idToggleNotifications = menuElements.size() - 1;
         leftY += smallBtnH;
 
-        String demobText = isUkr ? "Демобілізація армій в тилу" : "Demobilize Safe Armies";
-        DevButton demobBtn = new DevButton(fitText(demobText, colW - padText), -1, col2X, rightY, colW, smallBtnH, true, false, DevButton.ButtonType.ACTION);
+        String demobText = isUkr ? "Розпустити зайве військо в тилу" : "Demobilize Safe Armies";
+        DevButton demobBtn = new DevButton(fitText(demobText, colW - padText), -1, col2X, rightY, colW, smallBtnH, true, false, DevButton.ButtonType.ACTION) {
+            @Override
+            public void buildElemHover() {
+                ArrayList<MEHover_2E> nElements = new ArrayList<>();
+                List<ME_Hover_2Type> nData = new ArrayList<>();
+                nData.add(new ME_Hover_2Type_Text(
+                        isUkr ? "Зменшує військо у безпечних тилових провінціях до 500 вояків, економлячи утримання."
+                              : "Reduces troops in safe interior provinces down to 500 garrison to save upkeep.",
+                        CFG.COLOR_HOVER_TITLE
+                ));
+                nElements.add(new MEHover_2E(nData));
+                this.menuElemHover = new ME_Hover_v2(nElements);
+            }
+        };
         menuElements.add(demobBtn);
         this.idDemobilizeArmies = menuElements.size() - 1;
         rightY += smallBtnH;
@@ -939,30 +965,69 @@ public class Menu_AutoDevelop extends Menu {
         curY = columnsEndY + gapM;
 
         String vassalText = isUkr
-                ? (AutoDevelopManager.autoDevelopVassals ? "[ВКЛ] Розвивати також васалів (економ., наука, ярмарки + стосунки)" : "[ВИКЛ] Розвивати також провінції васалів")
-                : (AutoDevelopManager.autoDevelopVassals ? "[ON] Also Develop Vassals (Eco, Dev, Festivals + Relations)" : "[OFF] Also Develop Vassal Provinces");
-        DevButton vassalBtn = new DevButton(fitText(vassalText, menuW - padText), -1, startX, curY, menuW, smallBtnH, true, AutoDevelopManager.autoDevelopVassals, DevButton.ButtonType.TOGGLE);
+                ? (AutoDevelopManager.autoDevelopVassals ? "УВІМК.: Розвивати також васалів (економіка, наука, ярмарки)" : "ВИМК.: Розвивати також землі васалів")
+                : (AutoDevelopManager.autoDevelopVassals ? "ON: Also Develop Vassals (Eco, Dev, Festivals + Relations)" : "OFF: Also Develop Vassal Provinces");
+        DevButton vassalBtn = new DevButton(fitText(vassalText, menuW - padText), -1, startX, curY, menuW, smallBtnH, true, AutoDevelopManager.autoDevelopVassals, DevButton.ButtonType.TOGGLE) {
+            @Override
+            public void buildElemHover() {
+                ArrayList<MEHover_2E> nElements = new ArrayList<>();
+                List<ME_Hover_2Type> nData = new ArrayList<>();
+                nData.add(new ME_Hover_2Type_Text(
+                        isUkr ? "Витрачає ваше золото на підсилення васалів, покращуючи стосунки та знижуючи бажання свободи."
+                              : "Spends your gold to strengthen vassals, improving relations and lowering liberty desire.",
+                        CFG.COLOR_HOVER_TITLE
+                ));
+                nElements.add(new MEHover_2E(nData));
+                this.menuElemHover = new ME_Hover_v2(nElements);
+            }
+        };
         menuElements.add(vassalBtn);
         this.idToggleVassals = menuElements.size() - 1;
         curY += smallBtnH + gapM;
 
-        // Блокування спаму призовами у війни та мирними переговорами
+        // Блокування спаму закликами до війни та мирними переговорами
         String blockWarText = isUkr
-                ? (AutoDevelopManager.blockCallToArms ? "[ВКЛ] Блокувати призови у війни" : "[ВИКЛ] Блокувати призови у війни")
-                : (AutoDevelopManager.blockCallToArms ? "[ON] Block Call to Arms" : "[OFF] Block Call to Arms");
-        DevButton blockWarBtn = new DevButton(fitText(blockWarText, colW - padText), -1, col1X, curY, colW, smallBtnH, true, AutoDevelopManager.blockCallToArms, DevButton.ButtonType.TOGGLE);
+                ? (AutoDevelopManager.blockCallToArms ? "УВІМК.: Не приймати заклики до війни" : "ВИМК.: Не приймати заклики до війни")
+                : (AutoDevelopManager.blockCallToArms ? "ON: Block Call to Arms" : "OFF: Block Call to Arms");
+        DevButton blockWarBtn = new DevButton(fitText(blockWarText, colW - padText), -1, col1X, curY, colW, smallBtnH, true, AutoDevelopManager.blockCallToArms, DevButton.ButtonType.TOGGLE) {
+            @Override
+            public void buildElemHover() {
+                ArrayList<MEHover_2E> nElements = new ArrayList<>();
+                List<ME_Hover_2Type> nData = new ArrayList<>();
+                nData.add(new ME_Hover_2Type_Text(
+                        isUkr ? "Блокує набридливі запрошення у війни від союзників та підготовку до них."
+                              : "Blocks repetitive call-to-arms war invitations from allies.",
+                        CFG.COLOR_HOVER_TITLE
+                ));
+                nElements.add(new MEHover_2E(nData));
+                this.menuElemHover = new ME_Hover_v2(nElements);
+            }
+        };
         menuElements.add(blockWarBtn);
         this.idToggleBlockCallToArms = menuElements.size() - 1;
 
         String blockPeaceText = isUkr
-                ? (AutoDevelopManager.blockPeaceOffers ? "[ВКЛ] Блокувати мирні переговори" : "[ВИКЛ] Блокувати мирні переговори")
-                : (AutoDevelopManager.blockPeaceOffers ? "[ON] Block Peace Offers" : "[OFF] Block Peace Offers");
-        DevButton blockPeaceBtn = new DevButton(fitText(blockPeaceText, colW - padText), -1, col2X, curY, colW, smallBtnH, true, AutoDevelopManager.blockPeaceOffers, DevButton.ButtonType.TOGGLE);
+                ? (AutoDevelopManager.blockPeaceOffers ? "УВІМК.: Ігнорувати пропозиції миру" : "ВИМК.: Ігнорувати пропозиції миру")
+                : (AutoDevelopManager.blockPeaceOffers ? "ON: Block Peace Offers" : "OFF: Block Peace Offers");
+        DevButton blockPeaceBtn = new DevButton(fitText(blockPeaceText, colW - padText), -1, col2X, curY, colW, smallBtnH, true, AutoDevelopManager.blockPeaceOffers, DevButton.ButtonType.TOGGLE) {
+            @Override
+            public void buildElemHover() {
+                ArrayList<MEHover_2E> nElements = new ArrayList<>();
+                List<ME_Hover_2Type> nData = new ArrayList<>();
+                nData.add(new ME_Hover_2Type_Text(
+                        isUkr ? "Відсіює щоходовий спам білим миром, поки ви готуєте десант або наступ."
+                              : "Filters out constant white-peace spam while you prepare a landing or offensive.",
+                        CFG.COLOR_HOVER_TITLE
+                ));
+                nElements.add(new MEHover_2E(nData));
+                this.menuElemHover = new ME_Hover_v2(nElements);
+            }
+        };
         menuElements.add(blockPeaceBtn);
         this.idToggleBlockPeaceOffers = menuElements.size() - 1;
         curY += smallBtnH + gapM;
 
-        String runText = isUkr ? "ЗАПУСТИТИ ЗАРАЗ (НА ПОТОЧНОМУ ХОДІ)" : "RUN AUTOMATION NOW (THIS TURN)";
+        String runText = isUkr ? "Виконати розвиток зараз (на цьому ході)" : "Run Automation Now (This Turn)";
         DevButton runBtn = new DevButton(fitText(runText, menuW - padText), -1, startX, curY, menuW, actionBtnH, true, false, DevButton.ButtonType.ACTION);
         menuElements.add(runBtn);
         this.idRunNow = menuElements.size() - 1;
@@ -1320,8 +1385,9 @@ public class Menu_AutoDevelop extends Menu {
         IMGManager.getIMG(Images.pix255).draw(oSB, this.dialogStartX - pad, this.dialogStartY - pad, 1, this.dialogHeight + pad * 2);
         IMGManager.getIMG(Images.pix255).draw(oSB, this.dialogStartX + this.dialogWidth + pad - 1, this.dialogStartY - pad, 1, this.dialogHeight + pad * 2);
 
-        // 4. М'які підкладки під ліву та праву колонки (однакової висоти!)
-        int colBgPad = Math.max(6, Math.min(12, CFG.PADD * 2));
+        // 4. М'які підкладки під ліву та праву колонки (однакової висоти, без перекриття)
+        int maxBgPad = Math.max(2, (this.col2XPos - (this.col1XPos + this.colWidth)) / 2 - 1);
+        int colBgPad = Math.max(2, Math.min(maxBgPad, CFG.PADD));
         oSB.setColor(new Color(0.0f, 0.0f, 0.0f, 0.22f));
         IMGManager.getIMG(Images.pix255).draw(oSB, this.col1XPos - colBgPad, this.columnsStartY - colBgPad, this.colWidth + colBgPad * 2, this.columnsHeight + colBgPad * 2);
         IMGManager.getIMG(Images.pix255).draw(oSB, this.col2XPos - colBgPad, this.columnsStartY - colBgPad, this.colWidth + colBgPad * 2, this.columnsHeight + colBgPad * 2);

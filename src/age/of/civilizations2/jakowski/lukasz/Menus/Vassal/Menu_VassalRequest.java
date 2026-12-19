@@ -9,6 +9,7 @@ import age.of.civilizations2.jakowski.lukasz.Core.Core;
 import age.of.civilizations2.jakowski.lukasz.IMGManager;
 import age.of.civilizations2.jakowski.lukasz.Images;
 import age.of.civilizations2.jakowski.lukasz.Menu;
+import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.*;
 import age.of.civilizations2.jakowski.lukasz.SFXManager;
 import age.of.civilizations2.jakowski.lukasz.TextB.Texts.TextStyle;
 import age.of.civilizations2.jakowski.lukasz.TextB.Texts.TextTitleStyle;
@@ -126,11 +127,39 @@ public class Menu_VassalRequest extends Menu {
 
         int halfBtnW = (elemW - CFG.PADD * 2) / 2;
         String acceptText = isUkr ? "Прийняти васала" : "Accept Vassal";
-        menuElements.add(new Button_Classic(acceptText, -1, elemX, curY, halfBtnW, btnH, true));
+        menuElements.add(new Button_Classic(acceptText, -1, elemX, curY, halfBtnW, btnH, true) {
+            @Override
+            public void buildElemHover() {
+                ArrayList<MEHover_2E> nElements = new ArrayList<>();
+                List<ME_Hover_2Type> nData = new ArrayList<>();
+                boolean ukr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                nData.add(new ME_Hover_2Type_Text(
+                        ukr ? "Взяти державу під свій протекторат (+25 стосунків, спільний альянс та ідеологія)."
+                            : "Accept as your vassal (+25 relations, shared alliance and ideology).",
+                        CFG.COLOR_POSITIVE
+                ));
+                nElements.add(new MEHover_2E(nData));
+                this.menuElemHover = new ME_Hover_v2(nElements);
+            }
+        });
         this.idAcceptBtn = menuElements.size() - 1;
 
         String declineText = isUkr ? "Відхилити" : "Decline";
-        menuElements.add(new Button_Classic(declineText, -1, elemX + halfBtnW + CFG.PADD * 2, curY, halfBtnW, btnH, true));
+        menuElements.add(new Button_Classic(declineText, -1, elemX + halfBtnW + CFG.PADD * 2, curY, halfBtnW, btnH, true) {
+            @Override
+            public void buildElemHover() {
+                ArrayList<MEHover_2E> nElements = new ArrayList<>();
+                List<ME_Hover_2Type> nData = new ArrayList<>();
+                boolean ukr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                nData.add(new ME_Hover_2Type_Text(
+                        ukr ? "Ввічливо відмовити (погіршить стосунки на -10)."
+                            : "Decline the request (relations -10).",
+                        CFG.COLOR_NEGATIVE_2
+                ));
+                nElements.add(new MEHover_2E(nData));
+                this.menuElemHover = new ME_Hover_v2(nElements);
+            }
+        });
         this.idDeclineBtn = menuElements.size() - 1;
 
         // Поглинач кліків поза діалогом (останнім у списку, щоб не перекривати кнопки)

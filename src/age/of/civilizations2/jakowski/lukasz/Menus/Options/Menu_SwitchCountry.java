@@ -396,7 +396,8 @@ public class Menu_SwitchCountry extends Menu {
                 return;
             }
             if (CFG.core.getCiv(newCivID).getNumOfProvs() <= 0) {
-                CFG.toastM.addM("Цивілізація не має провінцій!", CFG.COLOR_NEGATIVE_2);
+                boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                CFG.toastM.addM(isUkr ? "Ця держава не має провінцій!" : "This civilization has no provinces!", CFG.COLOR_NEGATIVE_2);
                 return;
             }
 

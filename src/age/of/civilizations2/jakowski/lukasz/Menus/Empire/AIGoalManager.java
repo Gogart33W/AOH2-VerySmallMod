@@ -355,7 +355,7 @@ public class AIGoalManager {
                         CFG.core.getCiv(civID).setRelationD(bestNeighbor, Math.min(100.0f, bestRel + 6.0f));
                         CFG.core.getCiv(bestNeighbor).setRelationD(civID, Math.min(100.0f, CFG.core.getCiv(bestNeighbor).getRelationD(civID) + 6.0f));
                     } else if (CFG.core.getCiv(civID).getDiploPoints() >= 10) {
-                        GameManager.sendAllianceProposal(civID, bestNeighbor);
+                        GameManager.sendAllianceProposal(bestNeighbor, civID);
                     }
                 }
             } else if (goal.goalType == GoalType.FORM_CIVILIZATION || goal.goalType == GoalType.CONQUER_CLAIMS) {
@@ -381,12 +381,11 @@ public class AIGoalManager {
                 // Знаходимо доступну ціль серед бажаних провінцій (не союзник, без перемир'я і без таймауту)
                 long myPower = getTotalBlocPower(civID);
                 int targetOwner = -1;
-                int fallbackOwner = -1;
+                int tooStrongOwner = -1;
                 for (int pID : goal.targetProvIDs) {
                     if (pID >= 0 && CFG.core.getProv(pID) != null) {
                         int o = CFG.core.getProv(pID).getCivId();
                         if (o > 0 && o != civID && o < CFG.core.getCivsSize() && CFG.core.getCiv(o).getPuppetOfCiv() != civID) {
-                            if (fallbackOwner < 0) fallbackOwner = o;
                             if (CFG.core.getCivsInAlliance(civID, o) || CFG.core.getCivsAreAllied(civID, o)) continue;
                             Integer bUntil = warBackoffUntil.get(civID + "_" + o);
                             if (bUntil != null && GameCalendar.TURNID < bUntil) continue;
@@ -394,11 +393,13 @@ public class AIGoalManager {
                             if ((double)getTotalBlocPower(o) <= (double)myPower * 1.15) {
                                 targetOwner = o;
                                 break;
+                            } else if (tooStrongOwner < 0) {
+                                tooStrongOwner = o;
                             }
                         }
                     }
                 }
-                if (targetOwner <= 0) targetOwner = fallbackOwner;
+                if (targetOwner <= 0) targetOwner = tooStrongOwner;
                 if (targetOwner <= 0 || targetOwner >= CFG.core.getCivsSize()) return;
                 if (CFG.core.getCivsInAlliance(civID, targetOwner) || CFG.core.getCivsAreAllied(civID, targetOwner)) return;
 
@@ -407,14 +408,16 @@ public class AIGoalManager {
                 float rel = CFG.core.getCiv(targetOwner).getRelationD(civID);
 
                 // Якщо ціль набагато слабша і не ворожа — зближуємося для мирної васалізації
+                double reqRatio = age.of.civilizations2.jakowski.lukasz.GameValues.GameValues.gvAiDiplomacy.OFFER_VASSALIZATION_BUDGET_RATIO_TO_ACCEPT;
+                if (reqRatio <= 0.0) reqRatio = 5.0;
                 if (!CFG.core.getCiv(targetOwner).getIsPlayer()
                         && CFG.core.getCiv(targetOwner).getPuppetOfCiv() == targetOwner
-                        && myEco >= theirEco * 3.5 && rel >= 20.0f) {
+                        && (double)myEco >= (double)theirEco * reqRatio && rel >= 20.0f) {
                     if (rel < 52.0f) {
                         CFG.core.getCiv(targetOwner).setRelationD(civID, Math.min(100.0f, rel + 6.0f));
                         CFG.core.getCiv(civID).setRelationD(targetOwner, Math.min(100.0f, CFG.core.getCiv(civID).getRelationD(targetOwner) + 6.0f));
                     } else if (CFG.core.getCiv(civID).getDiploPoints() >= 10) {
-                        GameManager.sendOfferVassalizationProposal(civID, targetOwner, 0);
+                        GameManager.sendOfferVassalizationProposal(targetOwner, civID, 0);
                     }
                     return;
                 }
@@ -599,7 +602,14 @@ public class AIGoalManager {
                 final boolean isDef = war.getIsDefender(civID);
                 if (!isAgg && !isDef) continue;
 
-                // Пропозицію миру від імені сторони робить основний лідер війни або сильний учасник
+                // Пропозицію миру від імені сторони робить лідер війни або лідер альянсу
+                int warLeaderID = isAgg
+                        ? (war.getAggressorsSize() > 0 ? war.getAggressorID(0).getCivID() : -1)
+                        : (war.getDefendersSize() > 0 ? war.getDefenderID(0).getCivID() : -1);
+                int alID = CFG.core.getCiv(civID).getAlliance();
+                boolean isSideLeader = (warLeaderID == civID) || (alID > 0 && AllianceManager.getAllianceLeader(alID) == civID);
+                if (!isSideLeader) continue;
+
                 String cdKey = civID + "_" + w;
                 Integer cdUntil = peaceOfferCooldownUntil.get(cdKey);
                 if (cdUntil != null && GameCalendar.TURNID < cdUntil) continue;
@@ -654,7 +664,7 @@ public class AIGoalManager {
                                         age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Data pt =
                                                 new age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Data(warID, isAgg);
                                         CFG.peaceTreatyData = pt;
-                                        pt.AIUseVictoryPoints();
+                                        pt.AIUseVictoryPoints(!isAgg);
                                         if (pt.peaceTreatyGD != null) {
                                             GameManager.sendPeaceTreaty(isAgg, civID, pt.peaceTreatyGD);
                                         }

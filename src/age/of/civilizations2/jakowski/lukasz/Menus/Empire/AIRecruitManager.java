@@ -108,8 +108,8 @@ public class AIRecruitManager {
         try {
             boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
             String msg = blockPlayerAIRecruit
-                    ? (isUkr ? "Призив ШІ для вашої країни ЗАБОРОНЕНО (ШІ лише керує наявними арміями)" : "AI recruitment DISABLED for your country (AI only moves existing armies)")
-                    : (isUkr ? "Призив ШІ ДОЗВОЛЕНО (окрім вибраних заборонених провінцій)" : "AI recruitment ENABLED (except forbidden provinces)");
+                    ? (isUkr ? "Наймання ШІ для вашої країни ЗАБОРОНЕНО (ШІ керує лише наявним військом)" : "AI recruitment DISABLED for your country (AI only moves existing armies)")
+                    : (isUkr ? "Наймання ШІ ДОЗВОЛЕНО (окрім обраних провінцій)" : "AI recruitment ENABLED (except forbidden provinces)");
             CFG.toastM.addM(msg, blockPlayerAIRecruit ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE);
             CFG.toastM.setTimeInView(3800);
             CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
@@ -123,7 +123,7 @@ public class AIRecruitManager {
             boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
             if (selectForbiddenMode) {
                 String msg = isUkr
-                        ? "Клікайте по СВОЇХ провінціях на карті, щоб заборонити/дозволити там призив ШІ"
+                        ? "Натискайте по СВОЇХ провінціях на карті, щоб заборонити чи дозволити там найм ШІ"
                         : "Click YOUR provinces on the map to forbid/allow AI recruitment there";
                 CFG.toastM.addM(msg, CFG.COLOR_GOLD);
                 CFG.toastM.setTimeInView(4000);
@@ -143,7 +143,7 @@ public class AIRecruitManager {
         boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
         if (CFG.core.getProv(provID).getCivId() != playerCivID) {
             try {
-                CFG.toastM.addM(isUkr ? "Можна вибирати тільки СВОЇ провінції!" : "You can only select YOUR own provinces!", CFG.COLOR_NEGATIVE_2);
+                CFG.toastM.addM(isUkr ? "Обирати можна лише СВОЇ провінції!" : "You can only select YOUR own provinces!", CFG.COLOR_NEGATIVE_2);
                 CFG.toastM.setTimeInView(2200);
             } catch (Exception ignored) {
             }
@@ -155,7 +155,7 @@ public class AIRecruitManager {
             forbiddenRecruitProvs.remove(provID);
             saveConfig();
             try {
-                CFG.toastM.addM((isUkr ? "Дозволено призив ШІ: " : "AI recruit allowed: ") + pName, CFG.COLOR_POSITIVE);
+                CFG.toastM.addM((isUkr ? "Найм ШІ дозволено: " : "AI recruit allowed: ") + pName, CFG.COLOR_POSITIVE);
                 CFG.toastM.setTimeInView(2000);
                 CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
             } catch (Exception ignored) {
@@ -164,7 +164,7 @@ public class AIRecruitManager {
             forbiddenRecruitProvs.add(provID);
             saveConfig();
             try {
-                CFG.toastM.addM((isUkr ? "ЗАБОРОНЕНО призив ШІ: " : "AI recruit FORBIDDEN: ") + pName, CFG.COLOR_NEGATIVE_2);
+                CFG.toastM.addM((isUkr ? "Найм ШІ ЗАБОРОНЕНО: " : "AI recruit FORBIDDEN: ") + pName, CFG.COLOR_NEGATIVE_2);
                 CFG.toastM.setTimeInView(2000);
                 CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
             } catch (Exception ignored) {
@@ -177,7 +177,7 @@ public class AIRecruitManager {
         saveConfig();
         try {
             boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
-            CFG.toastM.addM(isUkr ? "Список заборонених для призову провінцій очищено." : "Forbidden recruitment provinces cleared.", CFG.COLOR_POSITIVE);
+            CFG.toastM.addM(isUkr ? "Список заборонених для найму провінцій очищено." : "Forbidden recruitment provinces cleared.", CFG.COLOR_POSITIVE);
             CFG.toastM.setTimeInView(2500);
             CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
         } catch (Exception ignored) {

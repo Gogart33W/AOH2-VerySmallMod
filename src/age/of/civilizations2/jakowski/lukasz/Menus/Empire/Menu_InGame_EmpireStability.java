@@ -274,7 +274,7 @@ public class Menu_InGame_EmpireStability extends Menu {
                             int cd = EmpireStabilityManager.getDecisionCooldownLeft(civID, decID);
 
                             nData.add(new ME_Hover_2Type_Text(
-                                    (ukr ? "Вартість: " : "Cost: ") + gc + (ukr ? " золота, " : " gold, ") + dc + (ukr ? " дипл." : " diplo"),
+                                    (ukr ? "Вартість: " : "Cost: ") + gc + (ukr ? " зол., " : " gold, ") + CFG.getPrecision2((float)dc / 10.0f, 10) + (ukr ? " дипл." : " diplo"),
                                     (CFG.core.getCiv(civID).getGold() >= gc && CFG.core.getCiv(civID).getDiploPoints() >= dc)
                                             ? CFG.COLOR_POSITIVE : CFG.COLOR_NEGATIVE_2
                             ));
@@ -312,7 +312,21 @@ public class Menu_InGame_EmpireStability extends Menu {
             String filterText = showOnlyTroubled
                     ? (isUkr ? "Фільтр: ЛИШЕ ПРОБЛЕМНІ (натисніть, щоб показати всі)" : "Filter: TROUBLED ONLY (click for all)")
                     : (isUkr ? "Фільтр: УСІ МОЇ ПРОВІНЦІЇ (натисніть для проблемних)" : "Filter: ALL MY PROVINCES (click for troubled)");
-            PanelButton filterBtn = new PanelButton(filterText, -1, btnX, curY, btnW, btnH * 4 / 5, true, CFG.COLOR_GOLD);
+            PanelButton filterBtn = new PanelButton(filterText, -1, btnX, curY, btnW, btnH * 4 / 5, true, CFG.COLOR_GOLD) {
+                @Override
+                public void buildElemHover() {
+                    ArrayList<MEHover_2E> nElements = new ArrayList<>();
+                    List<ME_Hover_2Type> nData = new ArrayList<>();
+                    boolean ukr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                    nData.add(new ME_Hover_2Type_Text(
+                            ukr ? "Перемикає список між усіма вашими провінціями та лише тими, де падає стабільність або росте ризик бунту."
+                                : "Toggles between all your provinces and only those with low stability, low happiness, or rising revolt risk.",
+                            CFG.COLOR_HOVER_TITLE
+                    ));
+                    nElements.add(new MEHover_2E(nData));
+                    this.menuElemHover = new ME_Hover_v2(nElements);
+                }
+            };
             menuElements.add(filterBtn);
             this.idFilterBtn = menuElements.size() - 1;
             curY += btnH * 4 / 5 + CFG.PADD * 2;
