@@ -2359,12 +2359,24 @@ public class PeaceTreaty_Data {
         pendingIndependentReleases.add(new PendingIndependentRelease(releaseCivID, loserCivID, winnerCivID, provs, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
     }
 
+    public static void cancelIndependentRelease(int releaseCivID) {
+        for (PendingIndependentRelease ir : pendingIndependentReleases) {
+            if (ir.releaseCivID == releaseCivID) pendingIndependentReleases.remove(ir);
+        }
+    }
+
     public static void queueFreeVassal(int vassalCivID, int loserCivID, int winnerCivID) {
         pendingFreeVassals.add(new PendingFreeVassal(vassalCivID, loserCivID, winnerCivID, vassalCivID, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
     }
 
     public static void queueTransferVassal(int vassalCivID, int loserCivID, int winnerCivID) {
         pendingFreeVassals.add(new PendingFreeVassal(vassalCivID, loserCivID, winnerCivID, winnerCivID, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
+    }
+
+    public static void cancelFreeVassal(int vassalCivID) {
+        for (PendingFreeVassal fv : pendingFreeVassals) {
+            if (fv.vassalCivID == vassalCivID) pendingFreeVassals.remove(fv);
+        }
     }
 
     public static void clearPendingExtrasForWinner(int winnerCivID) {

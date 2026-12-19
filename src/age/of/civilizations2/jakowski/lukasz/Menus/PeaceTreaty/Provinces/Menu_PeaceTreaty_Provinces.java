@@ -4,12 +4,14 @@ import age.of.civilizations2.jakowski.lukasz.Button.Classic.Button_Classic;
 import age.of.civilizations2.jakowski.lukasz.Button.MenuElemUI;
 import age.of.civilizations2.jakowski.lukasz.Button.Peace.Button_PeaceTreaty_Demands_Government;
 import age.of.civilizations2.jakowski.lukasz.Button.Peace.Button_PeaceTreaty_Demands_Province;
-import age.of.civilizations2.jakowski.lukasz.Button.Peace.Button_PeaceTreaty_Demands_Province2;
 import age.of.civilizations2.jakowski.lukasz.Button.Peace.Button_PeaceTreaty_Demands_ReleaseVassal;
 import age.of.civilizations2.jakowski.lukasz.Button.Peace.Button_PeaceTreaty_Demands_Religion;
+import age.of.civilizations2.jakowski.lukasz.Button.Peace.Button_PeaceTreaty_Demands_TakeAll;
+import age.of.civilizations2.jakowski.lukasz.Button.Peace.Button_PeaceTreaty_Demands_TakeAll_VicPoints;
 import age.of.civilizations2.jakowski.lukasz.Button.Peace.Button_PeaceTreaty_Demands_Vassalize;
 import age.of.civilizations2.jakowski.lukasz.Button.Peace.Button_PeaceTreaty_Demands_WarReparations;
 import age.of.civilizations2.jakowski.lukasz.CFG;
+import age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Civs;
 import age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Data;
 import age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Demands;
 import age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.Vassal.PeaceTreaty_ReleaseableVassals;
@@ -23,6 +25,7 @@ import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type;
 import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type_Text;
 import age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_v2;
 import age.of.civilizations2.jakowski.lukasz.Menus.CivInfo.Menu_Civilization_Info;
+import age.of.civilizations2.jakowski.lukasz.Renderer;
 import age.of.civilizations2.jakowski.lukasz.SFXManager;
 import age.of.civilizations2.jakowski.lukasz.Sliders.InGame.Slider_InGame_Date;
 import age.of.civilizations2.jakowski.lukasz.Title.TitleM_TextSmall;
@@ -34,9 +37,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Menu_PeaceTreaty_Provinces - права панель "Зробити вимоги" з двома вкладками ("Вороги" та "Союзники"),
- * інтегрованим звільненням народів/васалів, передачею васалітету та поверненням ядер з можливістю
- * ручного зняття окремих провінцій на карті.
+ * Menu_PeaceTreaty_Provinces - права панель "Зробити вимоги" з нативним стилем AoH2:
+ * вкладки "Вороги" та "Союзники", вбудоване звільнення народів/васалів і повернення ядер.
  */
 public class Menu_PeaceTreaty_Provinces extends Menu {
     private static int activeTab = 0; // 0 = Вороги, 1 = Союзники
@@ -123,12 +125,15 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
             }
         }
 
-        // 3. Реальний прогноз прийняття миру ворогом (за точними правилами AIPlaystyle.respondToMessages)
+        // Компактний 1-рядковий прогноз миру
         if (pt != null && pt.peaceTreatyGD != null && playerCivID > 0) {
-            PeaceForecast forecast = evaluateAIWillingness(pt, playerCivID, playerIsDefender, isUkr);
-            menuElements.add(new InlineActionButton(
+            PeaceForecast forecast = evaluateAIWillingness(pt, playerIsDefender, isUkr);
+            menuElements.add(new CompactRowButton(
+                    -1,
                     forecast.shortLabel,
-                    CFG.PADD, tPosY, tempW - CFG.PADD * 2, tabH,
+                    "",
+                    0, tPosY, tempW, tabH,
+                    false,
                     false,
                     forecast.willAccept ? CFG.COLOR_POSITIVE : CFG.COLOR_GOLD,
                     forecast.hoverDesc
@@ -137,124 +142,148 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
         }
 
         if (pt != null && pt.peaceTreatyGD != null && playerCivID > 0) {
-            List<PeaceTreaty_Demands> enemyList = playerIsDefender ? pt.peaceTreatyGD.civsDemandsAggressors : pt.peaceTreatyGD.civsDemandsDefenders;
-            List<PeaceTreaty_Demands> allyList = playerIsDefender ? pt.peaceTreatyGD.civsDemandsDefenders : pt.peaceTreatyGD.civsDemandsAggressors;
+            List<PeaceTreaty_Demands> enemyDemands = playerIsDefender ? pt.peaceTreatyGD.civsDemandsAggressors : pt.peaceTreatyGD.civsDemandsDefenders;
+            List<PeaceTreaty_Civs> enemyCivsData = playerIsDefender ? pt.peaceTreatyGD.civsDataAggressors : pt.peaceTreatyGD.civsDataDefenders;
+            List<PeaceTreaty_Demands> allyDemands = playerIsDefender ? pt.peaceTreatyGD.civsDemandsDefenders : pt.peaceTreatyGD.civsDemandsAggressors;
+            List<PeaceTreaty_Civs> allyCivsData = playerIsDefender ? pt.peaceTreatyGD.civsDataDefenders : pt.peaceTreatyGD.civsDataAggressors;
 
             if (activeTab == 0) {
-                // =====================================================
-                // ВКЛАДКА 1: КРАЇНИ-ВОРОГИ (вимоги, васали, звільнення, ядра)
-                // =====================================================
-                for (int i = 0; i < enemyList.size(); i++) {
-                    PeaceTreaty_Demands enemyD = enemyList.get(i);
+                for (int i = 0; i < enemyDemands.size(); i++) {
+                    PeaceTreaty_Demands enemyD = enemyDemands.get(i);
                     if (enemyD == null || enemyD.iCivID <= 0) continue;
                     final int enemyCivID = enemyD.iCivID;
+                    int totalVP = (i < enemyCivsData.size() && enemyCivsData.get(i) != null)
+                            ? enemyCivsData.get(i).getVictoryPointsTotal() : 0;
 
-                    // Заголовок ворожої держави + її вибрані провінції
-                    menuElements.add(new Button_PeaceTreaty_Demands_Province2(enemyCivID, 0, tPosY, tempW, elemH, true));
-                    tPosY += menuElements.get(menuElements.size() - 1).getHeightE();
-
-                    for (int j = 0; j < enemyD.lDemands.size(); j++) {
-                        int pID = enemyD.lDemands.get(j);
-                        menuElements.add(new Button_PeaceTreaty_Demands_Province(pID, 0, tPosY, tempW, elemH, (j % 2 == 0)));
-                        tPosY += menuElements.get(menuElements.size() - 1).getHeightE();
-                    }
+                    // Ванільний заголовок країни з прапором і зіркою рахунку
+                    menuElements.add(new Button_PeaceTreaty_Demands_TakeAll(enemyCivID, 0, tPosY, tempW - CFG.BUTTON_W, elemH, true));
+                    menuElements.add(new Button_PeaceTreaty_Demands_TakeAll_VicPoints(enemyCivID, totalVP, tempW - CFG.BUTTON_W, tPosY, CFG.BUTTON_W, elemH, true));
+                    tPosY += elemH;
 
                     // Стандартні вимоги миру
                     menuElements.add(new Button_PeaceTreaty_Demands_Vassalize(enemyCivID, playerCivID, 0, tPosY, tempW, elemH, true));
-                    tPosY += menuElements.get(menuElements.size() - 1).getHeightE();
+                    tPosY += elemH;
 
                     menuElements.add(new Button_PeaceTreaty_Demands_WarReparations(enemyCivID, playerCivID, 0, tPosY, tempW, elemH, false));
-                    tPosY += menuElements.get(menuElements.size() - 1).getHeightE();
+                    tPosY += elemH;
 
                     menuElements.add(new Button_PeaceTreaty_Demands_Government(enemyCivID, playerCivID, 0, tPosY, tempW, elemH, true));
-                    tPosY += menuElements.get(menuElements.size() - 1).getHeightE();
+                    tPosY += elemH;
 
                     menuElements.add(new Button_PeaceTreaty_Demands_Religion(enemyCivID, playerCivID, 0, tPosY, tempW, elemH, false));
-                    tPosY += menuElements.get(menuElements.size() - 1).getHeightE();
+                    tPosY += elemH;
 
-                    // Ванільне звільнення народів (як ваш васал)
+                    boolean rowAlt = true;
+                    // Ванільне виділення народів + незалежне звільнення (50% ціни, перемикається)
                     if (enemyD.lReleasableCivs != null) {
                         for (int r = 0; r < enemyD.lReleasableCivs.size(); r++) {
                             final PeaceTreaty_ReleaseableVassals rv = enemyD.lReleasableCivs.get(r);
-                            if (rv == null || rv.iCivID <= 0) continue;
-                            menuElements.add(new Button_PeaceTreaty_Demands_ReleaseVassal(enemyCivID, rv.iCivID, playerCivID, rv.getScoreValue(), 0, tPosY, tempW, elemH, (r % 2 == 0)));
-                            tPosY += menuElements.get(menuElements.size() - 1).getHeightE();
+                            if (rv == null || rv.iCivID <= 0 || rv.iCivID == enemyCivID) continue;
+                            menuElements.add(new Button_PeaceTreaty_Demands_ReleaseVassal(enemyCivID, rv.iCivID, playerCivID, rv.getScoreValue(), 0, tPosY, tempW, elemH, rowAlt));
+                            tPosY += elemH;
+                            rowAlt = !rowAlt;
 
-                            // Поруч: Звільнити як незалежну державу (у 2р. дешевше!)
                             if (rv.iReleasesToCivID <= 0 && rv.lProvinces != null && !rv.lProvinces.isEmpty()) {
                                 final int freeCost = Math.max(1, rv.getScoreValue() / 2);
                                 String rName = (CFG.core.getCiv(rv.iCivID) != null) ? CFG.core.getCiv(rv.iCivID).getCivName() : ("Civ " + rv.iCivID);
-                                boolean pending = PeaceTreaty_Data.isPendingIndependentRelease(rv.iCivID);
-                                String lbl = (pending ? "✓ " : "") + (isUkr ? "Звільнити (вільно): " : "Liberate (Free): ") + rName + " [" + freeCost + "]";
-                                menuElements.add(new InlineActionButton(
-                                        lbl, 0, tPosY, tempW, elemH,
-                                        !pending && pt.getCivVictoryPointsLeftPublic(playerCivID) >= freeCost,
-                                        CFG.COLOR_POSITIVE,
-                                        isUkr ? "Звільняє народ у незалежну державу (у 2 рази дешевше за васалізацію) та підсвічує землі на карті."
-                                              : "Releases nation as independent (50% cost) and highlights its territory on the map."
+                                final boolean pending = PeaceTreaty_Data.isPendingIndependentRelease(rv.iCivID);
+                                String lbl = (pending ? "✓ " : "") + (isUkr ? "Вільно: " : "Free: ") + rName;
+                                menuElements.add(new CompactRowButton(
+                                        rv.iCivID,
+                                        lbl,
+                                        "" + freeCost,
+                                        0, tPosY, tempW, elemH,
+                                        rowAlt,
+                                        pending || pt.getCivVictoryPointsLeftPublic(playerCivID) >= freeCost,
+                                        pending ? CFG.COLOR_POSITIVE : CFG.COLOR_GOLD,
+                                        isUkr ? "Звільнити державу як незалежну (не ваш васал). Натисніть ще раз, щоб скасувати."
+                                              : "Liberate as an independent state (not your vassal). Click again to cancel."
                                 ) {
                                     @Override
                                     public void actionElem(int iID) {
-                                        if (PeaceTreaty_Data.isPendingIndependentRelease(rv.iCivID)) return;
-                                        if (CFG.peaceTreatyData.getCivVictoryPointsLeftPublic(playerCivID) < freeCost) return;
-                                        CFG.peaceTreatyData.adjustCivVictoryPoints(playerCivID, -freeCost);
-                                        for (Integer pID : rv.lProvinces) {
-                                            if (pID >= 0 && pID < CFG.peaceTreatyData.drawProvOwners.size()) {
-                                                CFG.peaceTreatyData.drawProvOwners.get(pID).isTaken = playerCivID;
-                                                CFG.peaceTreatyData.drawProvOwners.get(pID).iCivID = rv.iCivID;
-                                                CFG.peaceTreatyData.removeProvincesLeftToTake(pID);
+                                        if (PeaceTreaty_Data.isPendingIndependentRelease(rv.iCivID)) {
+                                            PeaceTreaty_Data.cancelIndependentRelease(rv.iCivID);
+                                            CFG.peaceTreatyData.adjustCivVictoryPoints(playerCivID, freeCost);
+                                            for (Integer pID : rv.lProvinces) {
+                                                if (pID >= 0 && pID < CFG.peaceTreatyData.drawProvOwners.size()) {
+                                                    CFG.peaceTreatyData.drawProvOwners.get(pID).isTaken = -1;
+                                                    CFG.peaceTreatyData.drawProvOwners.get(pID).iCivID = CFG.core.getProv(pID).getTrueOwnerOfProv();
+                                                    CFG.peaceTreatyData.addProvincesLeftToTake(pID);
+                                                }
                                             }
+                                        } else {
+                                            if (CFG.peaceTreatyData.getCivVictoryPointsLeftPublic(playerCivID) < freeCost) return;
+                                            CFG.peaceTreatyData.adjustCivVictoryPoints(playerCivID, -freeCost);
+                                            for (Integer pID : rv.lProvinces) {
+                                                if (pID >= 0 && pID < CFG.peaceTreatyData.drawProvOwners.size()) {
+                                                    CFG.peaceTreatyData.drawProvOwners.get(pID).isTaken = playerCivID;
+                                                    CFG.peaceTreatyData.drawProvOwners.get(pID).iCivID = rv.iCivID;
+                                                    CFG.peaceTreatyData.removeProvincesLeftToTake(pID);
+                                                }
+                                            }
+                                            PeaceTreaty_Data.queueIndependentRelease(rv.iCivID, enemyCivID, playerCivID, rv.lProvinces);
+                                            CFG.peaceTreatyData.brushCivID = rv.iCivID;
                                         }
-                                        PeaceTreaty_Data.queueIndependentRelease(rv.iCivID, enemyCivID, playerCivID, rv.lProvinces);
-                                        CFG.peaceTreatyData.brushCivID = rv.iCivID;
                                         CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
                                         CFG.menus.rebuildInGame_PeaceTreaty_Scores();
                                         CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
                                     }
                                 });
                                 tPosY += elemH;
+                                rowAlt = !rowAlt;
                             }
                         }
                     }
 
-                    // Існуючі васали цього ворога: звільнити на волю або перевести під свій протекторат
+                    // Існуючі васали цього ворога
                     for (int v = 1; v < CFG.core.getCivsSize(); v++) {
                         if (CFG.core.getCiv(v) == null || CFG.core.getCiv(v).getNumOfProvs() <= 0) continue;
                         if (CFG.core.getCiv(v).getPuppetOfCiv() != enemyCivID) continue;
                         final int vassalID = v;
                         String vName = CFG.core.getCiv(v).getCivName();
-                        boolean alreadyQueued = PeaceTreaty_Data.isPendingFreeVassal(vassalID);
+                        final boolean queued = PeaceTreaty_Data.isPendingFreeVassal(vassalID);
                         final int freeCost = Math.max(2, pt.getVassalization_Cost(vassalID) / 2);
                         final int takeCost = Math.max(4, pt.getVassalization_Cost(vassalID));
 
-                        menuElements.add(new InlineActionButton(
-                                (alreadyQueued ? "✓ " : "") + (isUkr ? "Звільнити васала: " : "Free Vassal: ") + vName + " [" + freeCost + "]",
+                        menuElements.add(new CompactRowButton(
+                                vassalID,
+                                (queued ? "✓ " : "") + (isUkr ? "Звільнити: " : "Free: ") + vName,
+                                "" + freeCost,
                                 0, tPosY, tempW, elemH,
-                                !alreadyQueued && pt.getCivVictoryPointsLeftPublic(playerCivID) >= freeCost,
+                                rowAlt,
+                                queued || pt.getCivVictoryPointsLeftPublic(playerCivID) >= freeCost,
                                 CFG.COLOR_GOLD,
-                                isUkr ? "Звільняє васала з-під влади ворога на волю (у 2р. дешевше, не робить вашим васалом)."
-                                      : "Frees enemy's vassal into full independence (50% cost)."
+                                isUkr ? "Звільнити васала ворога на волю (не ваш васал). Натисніть ще раз, щоб скасувати."
+                                      : "Free enemy's vassal into independence. Click again to cancel."
                         ) {
                             @Override
                             public void actionElem(int iID) {
-                                if (PeaceTreaty_Data.isPendingFreeVassal(vassalID)) return;
-                                if (CFG.peaceTreatyData.getCivVictoryPointsLeftPublic(playerCivID) < freeCost) return;
-                                CFG.peaceTreatyData.adjustCivVictoryPoints(playerCivID, -freeCost);
-                                PeaceTreaty_Data.queueFreeVassal(vassalID, enemyCivID, playerCivID);
+                                if (PeaceTreaty_Data.isPendingFreeVassal(vassalID)) {
+                                    PeaceTreaty_Data.cancelFreeVassal(vassalID);
+                                    CFG.peaceTreatyData.adjustCivVictoryPoints(playerCivID, freeCost);
+                                } else {
+                                    if (CFG.peaceTreatyData.getCivVictoryPointsLeftPublic(playerCivID) < freeCost) return;
+                                    CFG.peaceTreatyData.adjustCivVictoryPoints(playerCivID, -freeCost);
+                                    PeaceTreaty_Data.queueFreeVassal(vassalID, enemyCivID, playerCivID);
+                                }
                                 CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
                                 CFG.menus.rebuildInGame_PeaceTreaty_Scores();
                                 CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
                             }
                         });
                         tPosY += elemH;
+                        rowAlt = !rowAlt;
 
-                        menuElements.add(new InlineActionButton(
-                                (alreadyQueued ? "✓ " : "") + (isUkr ? "Забрати васала: " : "Take Vassal: ") + vName + " [" + takeCost + "]",
+                        menuElements.add(new CompactRowButton(
+                                vassalID,
+                                (queued ? "✓ " : "") + (isUkr ? "Васалом: " : "Vassal: ") + vName,
+                                "" + takeCost,
                                 0, tPosY, tempW, elemH,
-                                !alreadyQueued && pt.getCivVictoryPointsLeftPublic(playerCivID) >= takeCost,
+                                rowAlt,
+                                !queued && pt.getCivVictoryPointsLeftPublic(playerCivID) >= takeCost,
                                 CFG.COLOR_TEXT_NUM_OF_PROVINCES,
-                                isUkr ? "Переводить цього васала під ваш протекторат."
-                                      : "Transfers this vassal under your overlordship."
+                                isUkr ? "Перевести васала ворога під ваш протекторат."
+                                      : "Transfer enemy's vassal under your overlordship."
                         ) {
                             @Override
                             public void actionElem(int iID) {
@@ -268,9 +297,10 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                             }
                         });
                         tPosY += elemH;
+                        rowAlt = !rowAlt;
                     }
 
-                    // Повернути національні ядра третім країнам (виділяє на карті + ставить пензель, щоб знімати зайві кліком!)
+                    // Повернути ядра третім країнам
                     Map<Integer, List<Integer>> coresMap = collectEnemyCoresForCivs(pt, enemyCivID, playerCivID, false);
                     for (Map.Entry<Integer, List<Integer>> entry : coresMap.entrySet()) {
                         final int thirdCiv = entry.getKey();
@@ -280,13 +310,16 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                             sumCost += pt.drawProvOwners.get(pID).iProvinceValue;
                         }
                         String cName = CFG.core.getCiv(thirdCiv).getCivName();
-                        menuElements.add(new InlineActionButton(
-                                (isUkr ? "Повернути ядра: " : "Return Cores: ") + cName + " (" + coreProvs.size() + " | " + sumCost + ")",
+                        menuElements.add(new CompactRowButton(
+                                thirdCiv,
+                                (isUkr ? "Ядра: " : "Cores: ") + cName + " (" + coreProvs.size() + ")",
+                                "" + sumCost,
                                 0, tPosY, tempW, elemH,
+                                rowAlt,
                                 true,
                                 CFG.COLOR_POSITIVE,
-                                isUkr ? "Виділяє національні провінції цієї країни на карті. Клікайте по карті, щоб зняти чи додати окремі провінції."
-                                      : "Highlights & selects this nation's cored provinces on the map. Click map provinces to toggle individual ones."
+                                isUkr ? "Виділяє нац. провінції цієї країни на карті; клік по провінції на карті знімає чи додає її."
+                                      : "Selects this nation's cored provinces on the map; click map provinces to deselect or add."
                         ) {
                             @Override
                             public void actionElem(int iID) {
@@ -294,35 +327,28 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                             }
                         });
                         tPosY += elemH;
+                        rowAlt = !rowAlt;
                     }
                 }
             } else {
-                // =====================================================
-                // ВКЛАДКА 2: МОЇ СОЮЗНИКИ (передача земель та повернення ядер союзникам)
-                // =====================================================
-                menuElements.add(new InlineActionButton(
-                        isUkr ? "Передача ворожих земель союзникам:" : "Award enemy land to allies:",
-                        CFG.PADD, tPosY, tempW - CFG.PADD * 2, tabH,
-                        false, CFG.COLOR_POSITIVE,
-                        isUkr ? "Оберіть союзника нижче, щоб передати йому землі ворога (або його нац. провінції)."
-                              : "Select an ally below to award them enemy provinces or return their national cores."
-                ));
-                tPosY += tabH + CFG.PADD;
-                for (int i = 0; i < allyList.size(); i++) {
-                    PeaceTreaty_Demands allyD = allyList.get(i);
+                // ВКЛАДКА 2: СОЮЗНИКИ (передача ворожих земель союзникам)
+                for (int i = 0; i < allyDemands.size(); i++) {
+                    PeaceTreaty_Demands allyD = allyDemands.get(i);
                     if (allyD == null || allyD.iCivID <= 0) continue;
                     final int allyCivID = allyD.iCivID;
+                    int totalVP = (i < allyCivsData.size() && allyCivsData.get(i) != null)
+                            ? allyCivsData.get(i).getVictoryPointsTotal() : 0;
 
-                    menuElements.add(new Button_PeaceTreaty_Demands_Province2(allyCivID, 0, tPosY, tempW, elemH, true));
-                    tPosY += menuElements.get(menuElements.size() - 1).getHeightE();
+                    menuElements.add(new Button_PeaceTreaty_Demands_TakeAll(allyCivID, 0, tPosY, tempW - CFG.BUTTON_W, elemH, true));
+                    menuElements.add(new Button_PeaceTreaty_Demands_TakeAll_VicPoints(allyCivID, totalVP, tempW - CFG.BUTTON_W, tPosY, CFG.BUTTON_W, elemH, true));
+                    tPosY += elemH;
 
                     for (int j = 0; j < allyD.lDemands.size(); j++) {
                         int pID = allyD.lDemands.get(j);
                         menuElements.add(new Button_PeaceTreaty_Demands_Province(pID, 0, tPosY, tempW, elemH, (j % 2 == 0)));
-                        tPosY += menuElements.get(menuElements.size() - 1).getHeightE();
+                        tPosY += elemH;
                     }
 
-                    // Швидкий вибір усіх національних провінцій союзника на території ворогів із підсвіткою на карті
                     final List<Integer> allyCores = new ArrayList<Integer>();
                     int allyCost = 0;
                     for (int k = 0; k < pt.provsLeftToTake.size(); k++) {
@@ -338,13 +364,16 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                     }
                     if (!allyCores.isEmpty()) {
                         String aName = CFG.core.getCiv(allyCivID).getCivName();
-                        menuElements.add(new InlineActionButton(
-                                (isUkr ? "Нац. землі: " : "Core Lands: ") + aName + " (" + allyCores.size() + " | " + allyCost + ")",
+                        menuElements.add(new CompactRowButton(
+                                allyCivID,
+                                (isUkr ? "Нац. землі: " : "Cores: ") + aName + " (" + allyCores.size() + ")",
+                                "" + allyCost,
                                 0, tPosY, tempW, elemH,
                                 true,
+                                true,
                                 CFG.COLOR_POSITIVE,
-                                isUkr ? "Виділяє на карті всі нац. провінції союзника і перемикає вибір на нього — непотрібні можна зняти кліком по карті."
-                                      : "Selects ally's cored provinces on the map and switches brush to them so you can deselect unwanted ones."
+                                isUkr ? "Виділяє на карті всі нац. провінції союзника; зайві можна зняти кліком по карті."
+                                      : "Highlights ally's cored enemy provinces on the map; click map provinces to deselect."
                         ) {
                             @Override
                             public void actionElem(int iID) {
@@ -359,7 +388,7 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                                     CFG.map.getMpC().centerToProvID(allyCores.get(0));
                                 }
                                 CFG.toastM.addM(
-                                        isUkr ? ("Виділено " + taken + " пров. — клікайте по карті, щоб зняти чи додати")
+                                        isUkr ? ("Виділено " + taken + " пров. — клік по карті знімає зайві")
                                               : ("Selected " + taken + " prov. — click map to adjust"),
                                         CFG.COLOR_POSITIVE
                                 );
@@ -479,11 +508,11 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
         }
     }
 
-    private static PeaceForecast evaluateAIWillingness(PeaceTreaty_Data pt, int playerCivID, boolean playerIsDefender, boolean isUkr) {
+    private static PeaceForecast evaluateAIWillingness(PeaceTreaty_Data pt, boolean playerIsDefender, boolean isUkr) {
         try {
             int warID = pt.peaceTreatyGD.iWarID;
             if (warID < 0 || warID >= CFG.core.getWarsSize() || CFG.core.getWar(warID) == null) {
-                return new PeaceForecast(true, isUkr ? "Прогноз: Мир можливий" : "Forecast: Peace Ready", "");
+                return new PeaceForecast(true, isUkr ? "✓ Мир можливий" : "✓ Peace Ready", "");
             }
             age.of.civilizations2.jakowski.lukasz.War_GameData war = CFG.core.getWar(warID);
             int minTurns = GameValues.gvPeaceTreaty.AI_PEACE_TREATY_ACCEPTED_WAR_TURNS;
@@ -514,8 +543,8 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
 
             if (warAge > minTurns) {
                 return new PeaceForecast(true,
-                        isUkr ? ("Прогноз: Ворог ПРИЙМЕ мир (війна " + warAge + " х.)") : ("Forecast: Enemy ACCEPTS (" + warAge + "t)"),
-                        isUkr ? "Війна триває понад 39 ходів — ворог готовий підписати мир у межах ваших очок перемоги."
+                        isUkr ? ("✓ Ворог ПРИЙМЕ мир (" + warAge + " х.)") : ("✓ Enemy ACCEPTS (" + warAge + "t)"),
+                        isUkr ? "Війна триває понад 39 ходів — ворог підпише мир у межах ваших очок перемоги."
                               : "War lasted over 39 turns — enemy will accept any valid treaty within your victory points.");
             }
 
@@ -553,25 +582,25 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
 
             if (hasRev) {
                 return new PeaceForecast(false,
-                        isUkr ? "Прогноз: Повстанці не йдуть на мир" : "Forecast: Rebels refuse peace",
+                        isUkr ? "✕ Повстанці не йдуть на мир" : "✕ Rebels refuse peace",
                         isUkr ? "Революційні держави ігнорують мирні пропозиції — потрібна повна перемога."
                               : "Revolutionary states ignore peace offers — full victory required.");
             }
             if (allAccept || leaderOccupied75) {
                 return new PeaceForecast(true,
-                        isUkr ? "Прогноз: Ворог ПРИЙМЕ мир!" : "Forecast: Enemy WILL ACCEPT!",
-                        isUkr ? "Перевага сил або 75%+ окупації лідера — ворог прийме договір у межах ваших очок."
-                              : "Power advantage or 75%+ leader occupation — enemy will accept within your victory points.");
+                        isUkr ? "✓ Ворог ПРИЙМЕ мир!" : "✓ Enemy WILL ACCEPT!",
+                        isUkr ? "Перевага сил або 75%+ окупації лідера — ворог прийме договір."
+                              : "Power advantage or 75%+ leader occupation — enemy will accept.");
             }
 
             int turnsLeft = Math.max(1, (minTurns + 1) - warAge);
             return new PeaceForecast(false,
-                    isUkr ? ("Прогноз: Може відхилити (ще " + turnsLeft + " х. / 75% окуп.)")
-                          : ("Forecast: May refuse (" + turnsLeft + "t left / 75% occ.)"),
-                    isUkr ? "Щоб ворог гарантовано прийняв мир: протримайте війну ще " + turnsLeft + " х., окупуйте 75%+ земель лідера або переважте його за силою армії."
-                          : "For guaranteed peace: wait " + turnsLeft + " more turns, occupy 75%+ of leader's land, or outmatch their military power.");
+                    isUkr ? ("✕ Відхилить (ще " + turnsLeft + " х. / 75% окуп.)")
+                          : ("✕ May refuse (" + turnsLeft + "t / 75% occ.)"),
+                    isUkr ? "Щоб ворог прийняв мир: протримайте війну ще " + turnsLeft + " х., окупуйте 75%+ лідера або переважте за силою."
+                          : "For peace: wait " + turnsLeft + " turns, occupy 75%+ of leader, or outmatch military power.");
         } catch (Exception ignored) {
-            return new PeaceForecast(true, isUkr ? "Прогноз: Мир" : "Forecast: Peace", "");
+            return new PeaceForecast(true, isUkr ? "✓ Мир" : "✓ Peace", "");
         }
     }
 
@@ -642,12 +671,21 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
         }
     }
 
-    private static class InlineActionButton extends Button_Classic {
+    /**
+     * Компактний рядок у нативному стилі AoH2: прапорець + обрізана назва зліва + ціна в зірках справа.
+     */
+    private static class CompactRowButton extends Button_Classic {
+        private final int flagCivID;
+        private final String costText;
+        private final boolean rowAlt;
         private final Color accent;
         private final String hoverDesc;
 
-        InlineActionButton(String text, int x, int y, int w, int h, boolean clickable, Color accent, String hoverDesc) {
-            super(text, -1, x, y, w, h, clickable);
+        CompactRowButton(int flagCivID, String text, String costText, int x, int y, int w, int h, boolean rowAlt, boolean clickable, Color accent, String hoverDesc) {
+            super(text, CFG.FONT_BOLD_SMALL, x, y, w, h, clickable);
+            this.flagCivID = flagCivID;
+            this.costText = costText != null ? costText : "";
+            this.rowAlt = rowAlt;
             this.accent = accent != null ? accent : CFG.COLOR_GOLD;
             this.hoverDesc = hoverDesc != null ? hoverDesc : "";
         }
@@ -671,11 +709,65 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
             int y = this.getPosY() + iTranslateY;
             int w = this.getWidthE();
             int h = this.getHeightE();
-            oSB.setColor(isActive && this.getIsClickable() ? new Color(0.16f, 0.21f, 0.30f, 0.96f) : new Color(0.08f, 0.11f, 0.16f, 0.94f));
+            if (isActive && this.getIsClickable()) {
+                oSB.setColor(new Color(0.16f, 0.21f, 0.30f, 0.96f));
+            } else if (this.rowAlt) {
+                oSB.setColor(new Color(0.06f, 0.09f, 0.14f, 0.92f));
+            } else {
+                oSB.setColor(new Color(0.09f, 0.12f, 0.18f, 0.92f));
+            }
             IMGManager.getIMG(Images.pix255).draw(oSB, x, y, w, h);
             oSB.setColor(this.accent);
-            IMGManager.getIMG(Images.pix255).draw(oSB, x, y, 4, h);
+            IMGManager.getIMG(Images.pix255).draw(oSB, x, y, 3, h);
             oSB.setColor(Color.WHITE);
+        }
+
+        @Override
+        public void drawTextE(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
+            int x = this.getPosXE() + iTranslateX;
+            int y = this.getPosY() + iTranslateY;
+            int w = this.getWidthE();
+            int h = this.getHeightE();
+
+            int leftPad = CFG.PADD * 2;
+            if (this.flagCivID > 0 && CFG.core != null && this.flagCivID < CFG.core.getCivsSize() && CFG.core.getCiv(this.flagCivID) != null) {
+                try {
+                    int fw = CFG.CIV_FLAG_WIDTH;
+                    int fh = CFG.CIV_FLAG_HEIGHT;
+                    CFG.core.getCiv(this.flagCivID).getFlagC().draw(oSB, x + leftPad, y + h / 2 - fh / 2, fw, fh);
+                    leftPad += fw + CFG.PADD;
+                } catch (Exception ignored) {
+                }
+            }
+
+            int rightPad = CFG.PADD * 2;
+            if (!this.costText.isEmpty()) {
+                CFG.glyphLay.setText(CFG.fontMain.get(this.fontID), this.costText);
+                int cw = (int)CFG.glyphLay.width;
+                int starSize = Math.min(CFG.TEXT_HEIGHT_DEFAULT, IMGManager.getIMG(Images.victoryPoints).getHeight());
+                int starX = x + w - CFG.PADD - starSize;
+                int costX = starX - CFG.PADD - cw;
+                Renderer.drawTextWithShadow(oSB, this.fontID, this.costText, costX, y + h / 2 - CFG.TEXT_HEIGHT_DEFAULT / 2, CFG.COLOR_TEXT_NUM_OF_PROVINCES);
+                IMGManager.getIMG(Images.victoryPoints).drawO(oSB, starX, y + h / 2 - starSize / 2, starSize, starSize);
+                rightPad = w - costX + CFG.PADD;
+            }
+
+            int maxTextW = Math.max(20, w - leftPad - rightPad);
+            String txt = this.getTextE();
+            if (txt != null && !txt.isEmpty()) {
+                CFG.glyphLay.setText(CFG.fontMain.get(this.fontID), txt);
+                if (CFG.glyphLay.width > maxTextW) {
+                    while (txt.length() > 4) {
+                        txt = txt.substring(0, txt.length() - 1);
+                        CFG.glyphLay.setText(CFG.fontMain.get(this.fontID), txt + "..");
+                        if (CFG.glyphLay.width <= maxTextW) {
+                            txt = txt + "..";
+                            break;
+                        }
+                    }
+                }
+                Renderer.drawTextWithShadow(oSB, this.fontID, txt, x + leftPad, y + h / 2 - CFG.TEXT_HEIGHT_DEFAULT / 2, this.getColorE(isActive));
+            }
         }
     }
 }
