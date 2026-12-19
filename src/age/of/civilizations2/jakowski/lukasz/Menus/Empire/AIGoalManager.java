@@ -46,6 +46,7 @@ public class AIGoalManager {
     private static final Map<Integer, AIGoal> civGoals = new ConcurrentHashMap<Integer, AIGoal>();
     private static final Map<Integer, Integer> lastWarTurnByCiv = new ConcurrentHashMap<Integer, Integer>();
     private static final Map<String, Integer> warBackoffUntil = new ConcurrentHashMap<String, Integer>();
+    private static final Map<String, Integer> peaceOfferCooldownUntil = new ConcurrentHashMap<String, Integer>();
     private static volatile int lastTurnSeen = -1;
     public static volatile int highlightedGoalCivID = -1;
 
@@ -80,6 +81,7 @@ public class AIGoalManager {
                 civGoals.clear();
                 lastWarTurnByCiv.clear();
                 warBackoffUntil.clear();
+                peaceOfferCooldownUntil.clear();
                 highlightedGoalCivID = -1;
             }
             lastTurnSeen = turn;
@@ -319,7 +321,10 @@ public class AIGoalManager {
 
     private static void executeGoalStep(final int civID, AIGoal goal) {
         try {
-            if (CFG.core.getCiv(civID).isAtWarC()) return;
+            if (CFG.core.getCiv(civID).isAtWarC()) {
+                trySendGoalAchievedPeace(civID, goal);
+                return;
+            }
             if (CFG.core.getCiv(civID).getPuppetOfCiv() != civID) return;
 
             if (goal.goalType == GoalType.BUILD_ALLIANCE && CFG.core.getCiv(civID).getAlliance() <= 0) {
@@ -570,6 +575,98 @@ public class AIGoalManager {
                     if (existing == null || existing < GameCalendar.TURNID) {
                         warBackoffUntil.put(key, GameCalendar.TURNID + 80);
                     }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Коли ШІ вже досяг своїх цілей війни (або війна зайшла в глухий кут із його перевагою),
+     * він сам ініціює реалістичні мирні переговори за своїми вимогами, не чекаючи 100% окупації.
+     */
+    private static void trySendGoalAchievedPeace(final int civID, AIGoal goal) {
+        try {
+            if (CFG.core == null || CFG.core.getCiv(civID) == null) return;
+            if (CFG.core.getCiv(civID).getPuppetOfCiv() != civID) return;
+
+            int warsSize = CFG.core.getWarsSize();
+            for (int w = 0; w < warsSize; w++) {
+                age.of.civilizations2.jakowski.lukasz.War_GameData war = CFG.core.getWar(w);
+                if (war == null || war.rebelsWar) continue;
+
+                final boolean isAgg = war.getIsAggressor(civID);
+                final boolean isDef = war.getIsDefender(civID);
+                if (!isAgg && !isDef) continue;
+
+                // Пропозицію миру від імені сторони робить основний лідер війни або сильний учасник
+                String cdKey = civID + "_" + w;
+                Integer cdUntil = peaceOfferCooldownUntil.get(cdKey);
+                if (cdUntil != null && GameCalendar.TURNID < cdUntil) continue;
+
+                int myScore = isAgg ? war.getWarScore_AggressorsInProvinceValue() : war.getWarScore_DefendersInProvinceValue();
+                if (myScore <= 0) continue;
+
+                boolean goalAchieved = false;
+                if (goal != null && !goal.targetProvIDs.isEmpty()
+                        && (goal.goalType == GoalType.FORM_CIVILIZATION || goal.goalType == GoalType.CONQUER_CLAIMS)) {
+                    int enemyGoalProvs = 0;
+                    int occupiedGoalProvs = 0;
+                    for (int pID : goal.targetProvIDs) {
+                        if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                        int trueOwner = CFG.core.getProv(pID).getTrueOwnerOfProv();
+                        boolean enemyOwns = isAgg ? war.getIsInDefenders(trueOwner) : war.getIsInAggressors(trueOwner);
+                        if (enemyOwns) {
+                            enemyGoalProvs++;
+                            int curCtrl = CFG.core.getProv(pID).getCivId();
+                            boolean ourSideCtrl = isAgg ? war.getIsInAggressors(curCtrl) : war.getIsInDefenders(curCtrl);
+                            if (ourSideCtrl) {
+                                occupiedGoalProvs++;
+                            }
+                        }
+                    }
+                    if (enemyGoalProvs > 0 && (occupiedGoalProvs == enemyGoalProvs || (occupiedGoalProvs >= 2 && occupiedGoalProvs * 10 >= enemyGoalProvs * 8))) {
+                        goalAchieved = true;
+                    }
+                }
+
+                boolean stalemateWin = (!goalAchieved
+                        && war.getWarTurnID() > 0
+                        && (GameCalendar.TURNID - war.getWarTurnID()) >= 30
+                        && (GameCalendar.TURNID - war.iLastTurn_ConqueredProvince) >= 18
+                        && myScore >= 10);
+
+                if (goalAchieved || stalemateWin) {
+                    peaceOfferCooldownUntil.put(cdKey, GameCalendar.TURNID + 18);
+                    final int warID = w;
+                    if (com.badlogic.gdx.Gdx.app != null) {
+                        com.badlogic.gdx.Gdx.app.postRunnable(new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    if (CFG.menus == null || CFG.core == null || warID >= CFG.core.getWarsSize()) return;
+                                    if (CFG.menus.getViewID() == CFG.menus.INGAME_PEACE_TREATY || CFG.menus.getViewID() == CFG.menus.INGAME_PEACE_TREATY_RESPONSE) return;
+                                    age.of.civilizations2.jakowski.lukasz.War_GameData curWar = CFG.core.getWar(warID);
+                                    if (curWar == null || (!curWar.getIsAggressor(civID) && !curWar.getIsDefender(civID))) return;
+
+                                    age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Data prevPT = CFG.peaceTreatyData;
+                                    try {
+                                        age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Data pt =
+                                                new age.of.civilizations2.jakowski.lukasz.Civilizations.PeaceT.PeaceTreaty_Data(warID, isAgg);
+                                        CFG.peaceTreatyData = pt;
+                                        pt.AIUseVictoryPoints();
+                                        if (pt.peaceTreatyGD != null) {
+                                            GameManager.sendPeaceTreaty(isAgg, civID, pt.peaceTreatyGD);
+                                        }
+                                    } finally {
+                                        CFG.peaceTreatyData = prevPT;
+                                    }
+                                } catch (Exception ignored) {
+                                }
+                            }
+                        });
+                    }
+                    break;
                 }
             }
         } catch (Exception ignored) {
