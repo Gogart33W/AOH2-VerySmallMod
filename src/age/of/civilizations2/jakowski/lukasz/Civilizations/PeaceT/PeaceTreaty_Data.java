@@ -732,16 +732,35 @@ public class PeaceTreaty_Data {
                 this.drawProvOwners.clear();
                 this.drawProvOwners = new ArrayList<PeaceTreaty_DrawData>();
                 ArrayList<Boolean> tempParticipants = new ArrayList<Boolean>();
+                ArrayList<Boolean> tempEnemies = new ArrayList<Boolean>();
                 for (i = 0; i < CFG.core.getCivsSize(); ++i) {
                     tempParticipants.add(false);
+                    tempEnemies.add(false);
                 }
+                boolean brushInDefenders = false;
+                boolean brushInAggressors = false;
                 for (i = 0; i < this.peaceTreatyGD.civsDataDefenders.size(); ++i) {
-                    if (((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataDefenders.get((int)i)).iCivID <= 0) continue;
-                    tempParticipants.set(((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataDefenders.get((int)i)).iCivID, true);
+                    int cID = ((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataDefenders.get((int)i)).iCivID;
+                    if (cID <= 0) continue;
+                    tempParticipants.set(cID, true);
+                    if (cID == this.brushCivID) brushInDefenders = true;
                 }
                 for (i = 0; i < this.peaceTreatyGD.civsDataAggressors.size(); ++i) {
-                    if (((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataAggressors.get((int)i)).iCivID <= 0) continue;
-                    tempParticipants.set(((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataAggressors.get((int)i)).iCivID, true);
+                    int cID = ((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataAggressors.get((int)i)).iCivID;
+                    if (cID <= 0) continue;
+                    tempParticipants.set(cID, true);
+                    if (cID == this.brushCivID) brushInAggressors = true;
+                }
+                boolean isPlayerTreaty = (brushInDefenders || brushInAggressors)
+                        && this.brushCivID > 0 && this.brushCivID < CFG.core.getCivsSize()
+                        && CFG.core.getCiv(this.brushCivID) != null && CFG.core.getCiv(this.brushCivID).getIsPlayer();
+                boolean enemiesAreDefenders = brushInDefenders ? false : (brushInAggressors ? true : this.scoreCountDefenders);
+                List<PeaceTreaty_Civs> enemyCivsList = enemiesAreDefenders ? this.peaceTreatyGD.civsDataDefenders : this.peaceTreatyGD.civsDataAggressors;
+                for (i = 0; i < enemyCivsList.size(); ++i) {
+                    int cID = enemyCivsList.get(i).iCivID;
+                    if (cID > 0 && cID < tempEnemies.size()) {
+                        tempEnemies.set(cID, true);
+                    }
                 }
                 for (i = 0; i < CFG.core.getProvinSize(); ++i) {
                     int provID = CFG.core.getProv(i).getCivId();
@@ -765,9 +784,12 @@ public class PeaceTreaty_Data {
                         for (i = this.peaceTreatyGD.civsDataDefenders.size() - 1; i >= 0; --i) {
                             try {
                                 for (int j2 = ((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataDefenders.get((int)i)).lProvincesLost.size() - 1; j2 >= 0; --j2) {
-                                    this.drawProvOwners.get((int)((Integer)((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataDefenders.get((int)i)).lProvincesLost.get((int)j2)).intValue()).isToTake = true;
-                                    this.drawProvOwners.get((int)((Integer)((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataDefenders.get((int)i)).lProvincesLost.get((int)j2)).intValue()).iCivID = CFG.core.getProv(((Integer)((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataDefenders.get((int)i)).lProvincesLost.get(j2)).intValue()).getTrueOwnerOfProv();
-                                    ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iTotalNumOfVicotryPoints += CFG.core.getProvinceValue(((Integer)((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataDefenders.get((int)i)).lProvincesLost.get(j2)).intValue());
+                                    int lostP = ((Integer)((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataDefenders.get((int)i)).lProvincesLost.get((int)j2)).intValue();
+                                    if (!isPlayerTreaty || enemiesAreDefenders) {
+                                        this.drawProvOwners.get(lostP).isToTake = true;
+                                    }
+                                    this.drawProvOwners.get(lostP).iCivID = CFG.core.getProv(lostP).getTrueOwnerOfProv();
+                                    ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i)).iTotalNumOfVicotryPoints += CFG.core.getProvinceValue(lostP);
                                 }
                             }
                             catch (Exception ex) {
@@ -791,9 +813,12 @@ public class PeaceTreaty_Data {
                         for (int i3 = this.peaceTreatyGD.civsDataAggressors.size() - 1; i3 >= 0; --i3) {
                             try {
                                 for (int j4 = ((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataAggressors.get((int)i3)).lProvincesLost.size() - 1; j4 >= 0; --j4) {
-                                    this.drawProvOwners.get((int)((Integer)((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataAggressors.get((int)i3)).lProvincesLost.get((int)j4)).intValue()).isToTake = true;
-                                    this.drawProvOwners.get((int)((Integer)((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataAggressors.get((int)i3)).lProvincesLost.get((int)j4)).intValue()).iCivID = CFG.core.getProv(((Integer)((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataAggressors.get((int)i3)).lProvincesLost.get(j4)).intValue()).getTrueOwnerOfProv();
-                                    ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i3)).iTotalNumOfVicotryPoints += CFG.core.getProvinceValue(((Integer)((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataAggressors.get((int)i3)).lProvincesLost.get(j4)).intValue());
+                                    int lostP = ((Integer)((PeaceTreaty_Civs)this.peaceTreatyGD.civsDataAggressors.get((int)i3)).lProvincesLost.get((int)j4)).intValue();
+                                    if (!isPlayerTreaty || !enemiesAreDefenders) {
+                                        this.drawProvOwners.get(lostP).isToTake = true;
+                                    }
+                                    this.drawProvOwners.get(lostP).iCivID = CFG.core.getProv(lostP).getTrueOwnerOfProv();
+                                    ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i3)).iTotalNumOfVicotryPoints += CFG.core.getProvinceValue(lostP);
                                 }
                             }
                             catch (Exception ex) {
@@ -907,7 +932,7 @@ public class PeaceTreaty_Data {
                             if (!this.drawProvOwners.get(i2).isToTake && allowUnoccupied && CFG.core.getProv(i2) != null
                                     && !CFG.core.getProv(i2).getSeaProv() && CFG.core.getProv(i2).getWastelandLvl() < 0) {
                                 int tOwn = CFG.core.getProv(i2).getTrueOwnerOfProv();
-                                if (tOwn > 0 && tOwn < tempParticipants.size() && tempParticipants.get(tOwn)) {
+                                if (tOwn > 0 && tOwn < tempEnemies.size() && tempEnemies.get(tOwn)) {
                                     this.drawProvOwners.get(i2).isToTake = true;
                                     this.drawProvOwners.get(i2).iCivID = tOwn;
                                 }
@@ -2340,6 +2365,18 @@ public class PeaceTreaty_Data {
 
     public static void queueTransferVassal(int vassalCivID, int loserCivID, int winnerCivID) {
         pendingFreeVassals.add(new PendingFreeVassal(vassalCivID, loserCivID, winnerCivID, winnerCivID, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
+    }
+
+    public static void clearPendingExtrasForWinner(int winnerCivID) {
+        for (PendingCoreReturn e : pendingCoreReturns) {
+            if (e.winnerCivID == winnerCivID) pendingCoreReturns.remove(e);
+        }
+        for (PendingIndependentRelease ir : pendingIndependentReleases) {
+            if (ir.winnerCivID == winnerCivID) pendingIndependentReleases.remove(ir);
+        }
+        for (PendingFreeVassal fv : pendingFreeVassals) {
+            if (fv.winnerCivID == winnerCivID) pendingFreeVassals.remove(fv);
+        }
     }
 
     public static void processPendingCoreReturns() {

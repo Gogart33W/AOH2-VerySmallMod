@@ -93,7 +93,7 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                 if (activeTab != 0) {
                     activeTab = 0;
                     CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
-                    CFG.menus.rebuildInGame_PeaceTreaty_Scores();
+                    CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
                 }
             }
         });
@@ -103,7 +103,7 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                 if (activeTab != 1) {
                     activeTab = 1;
                     CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
-                    CFG.menus.rebuildInGame_PeaceTreaty_Scores();
+                    CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
                 }
             }
         });
@@ -121,6 +121,19 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                     break;
                 }
             }
+        }
+
+        // 3. Реальний прогноз прийняття миру ворогом (за точними правилами AIPlaystyle.respondToMessages)
+        if (pt != null && pt.peaceTreatyGD != null && playerCivID > 0) {
+            PeaceForecast forecast = evaluateAIWillingness(pt, playerCivID, playerIsDefender, isUkr);
+            menuElements.add(new InlineActionButton(
+                    forecast.shortLabel,
+                    CFG.PADD, tPosY, tempW - CFG.PADD * 2, tabH,
+                    false,
+                    forecast.willAccept ? CFG.COLOR_POSITIVE : CFG.COLOR_GOLD,
+                    forecast.hoverDesc
+            ));
+            tPosY += tabH + CFG.PADD;
         }
 
         if (pt != null && pt.peaceTreatyGD != null && playerCivID > 0) {
@@ -196,6 +209,7 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                                         CFG.peaceTreatyData.brushCivID = rv.iCivID;
                                         CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
                                         CFG.menus.rebuildInGame_PeaceTreaty_Scores();
+                                        CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
                                     }
                                 });
                                 tPosY += elemH;
@@ -229,6 +243,7 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                                 PeaceTreaty_Data.queueFreeVassal(vassalID, enemyCivID, playerCivID);
                                 CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
                                 CFG.menus.rebuildInGame_PeaceTreaty_Scores();
+                                CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
                             }
                         });
                         tPosY += elemH;
@@ -249,6 +264,7 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                                 PeaceTreaty_Data.queueTransferVassal(vassalID, enemyCivID, playerCivID);
                                 CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
                                 CFG.menus.rebuildInGame_PeaceTreaty_Scores();
+                                CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
                             }
                         });
                         tPosY += elemH;
@@ -284,6 +300,14 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                 // =====================================================
                 // ВКЛАДКА 2: МОЇ СОЮЗНИКИ (передача земель та повернення ядер союзникам)
                 // =====================================================
+                menuElements.add(new InlineActionButton(
+                        isUkr ? "Передача ворожих земель союзникам:" : "Award enemy land to allies:",
+                        CFG.PADD, tPosY, tempW - CFG.PADD * 2, tabH,
+                        false, CFG.COLOR_POSITIVE,
+                        isUkr ? "Оберіть союзника нижче, щоб передати йому землі ворога (або його нац. провінції)."
+                              : "Select an ally below to award them enemy provinces or return their national cores."
+                ));
+                tPosY += tabH + CFG.PADD;
                 for (int i = 0; i < allyList.size(); i++) {
                     PeaceTreaty_Demands allyD = allyList.get(i);
                     if (allyD == null || allyD.iCivID <= 0) continue;
@@ -342,6 +366,7 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                                 CFG.toastM.setTimeInView(3500);
                                 CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
                                 CFG.menus.rebuildInGame_PeaceTreaty_Scores();
+                                CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
                             }
                         });
                         tPosY += elemH;
@@ -439,6 +464,115 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
         CFG.toastM.setTimeInView(4000);
         CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
         CFG.menus.rebuildInGame_PeaceTreaty_Scores();
+        CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
+    }
+
+    private static class PeaceForecast {
+        final boolean willAccept;
+        final String shortLabel;
+        final String hoverDesc;
+
+        PeaceForecast(boolean ok, String label, String desc) {
+            this.willAccept = ok;
+            this.shortLabel = label;
+            this.hoverDesc = desc;
+        }
+    }
+
+    private static PeaceForecast evaluateAIWillingness(PeaceTreaty_Data pt, int playerCivID, boolean playerIsDefender, boolean isUkr) {
+        try {
+            int warID = pt.peaceTreatyGD.iWarID;
+            if (warID < 0 || warID >= CFG.core.getWarsSize() || CFG.core.getWar(warID) == null) {
+                return new PeaceForecast(true, isUkr ? "Прогноз: Мир можливий" : "Forecast: Peace Ready", "");
+            }
+            age.of.civilizations2.jakowski.lukasz.War_GameData war = CFG.core.getWar(warID);
+            int minTurns = GameValues.gvPeaceTreaty.AI_PEACE_TREATY_ACCEPTED_WAR_TURNS;
+            int warAge = GameCalendar.TURNID - war.getWarTurnID();
+            float capThreshold = 1.0f - GameValues.gvCapitulation.ACCEPT_PEACE_OFFER_IF_WAR_SCORE_OVER;
+            int unitCost = Math.max(1, GameValues.gvArmyRecruit.COST_OF_RECRUIT_ARMY_GOLD_PER_UNIT);
+
+            long defPow = 0L;
+            long aggPow = 0L;
+            for (int i = 0; i < pt.peaceTreatyGD.civsDemandsDefenders.size(); i++) {
+                int cID = ((PeaceTreaty_Demands)pt.peaceTreatyGD.civsDemandsDefenders.get(i)).iCivID;
+                if (cID > 0 && CFG.core.getCiv(cID) != null) {
+                    defPow += Math.max(0L, CFG.core.getCiv(cID).getGold()) / unitCost
+                            + CFG.core.getCiv(cID).getNumberOfUnits()
+                            + CFG.core.getCiv(cID).getNumOfProvs();
+                }
+            }
+            for (int i = 0; i < pt.peaceTreatyGD.civsDemandsAggressors.size(); i++) {
+                int cID = ((PeaceTreaty_Demands)pt.peaceTreatyGD.civsDemandsAggressors.get(i)).iCivID;
+                if (cID > 0 && CFG.core.getCiv(cID) != null) {
+                    aggPow += Math.max(0L, CFG.core.getCiv(cID).getGold()) / unitCost
+                            + CFG.core.getCiv(cID).getNumberOfUnits()
+                            + CFG.core.getCiv(cID).getNumOfProvs();
+                }
+            }
+            long enemyPow = playerIsDefender ? aggPow : defPow;
+            long playerPow = playerIsDefender ? defPow : aggPow;
+
+            if (warAge > minTurns) {
+                return new PeaceForecast(true,
+                        isUkr ? ("Прогноз: Ворог ПРИЙМЕ мир (війна " + warAge + " х.)") : ("Forecast: Enemy ACCEPTS (" + warAge + "t)"),
+                        isUkr ? "Війна триває понад 39 ходів — ворог готовий підписати мир у межах ваших очок перемоги."
+                              : "War lasted over 39 turns — enemy will accept any valid treaty within your victory points.");
+            }
+
+            List<PeaceTreaty_Demands> enemyDemands = playerIsDefender ? pt.peaceTreatyGD.civsDemandsAggressors : pt.peaceTreatyGD.civsDemandsDefenders;
+            boolean allAccept = true;
+            boolean hasRev = false;
+            for (PeaceTreaty_Demands ed : enemyDemands) {
+                if (ed == null || ed.iCivID <= 0 || CFG.core.getCiv(ed.iCivID) == null) continue;
+                if (CFG.core.getCiv(ed.iCivID).getIsPlayer()) continue;
+                if (CFG.ideologiesMgr.getIdeologyID(CFG.core.getCiv(ed.iCivID).getIdeology()).REVOLUTIONARY) {
+                    hasRev = true;
+                    allAccept = false;
+                }
+                if (CFG.core.getCiv(ed.iCivID).getNumOfProvs() > 0) {
+                    float powerMod = GameValues.gvPeaceTreaty.AI_PEACE_TREATY_POWER_RIGHT_MODIFIER;
+                    if ((double)enemyPow > (double)playerPow * powerMod) {
+                        allAccept = false;
+                    }
+                }
+            }
+
+            int enemyLeaderID = playerIsDefender
+                    ? (war.getAggressorsSize() > 0 ? war.getAggressorID(0).getCivID() : -1)
+                    : (war.getDefendersSize() > 0 ? war.getDefenderID(0).getCivID() : -1);
+            boolean leaderOccupied75 = false;
+            if (enemyLeaderID > 0 && CFG.core.getCiv(enemyLeaderID) != null) {
+                int trueCount = 0;
+                for (int p = 0; p < CFG.core.getProvinSize(); p++) {
+                    if (CFG.core.getProv(p) != null && CFG.core.getProv(p).getTrueOwnerOfProv() == enemyLeaderID) trueCount++;
+                }
+                if (trueCount > 0 && ((float)CFG.core.getCiv(enemyLeaderID).getNumOfProvs() / (float)trueCount) <= capThreshold) {
+                    leaderOccupied75 = true;
+                }
+            }
+
+            if (hasRev) {
+                return new PeaceForecast(false,
+                        isUkr ? "Прогноз: Повстанці не йдуть на мир" : "Forecast: Rebels refuse peace",
+                        isUkr ? "Революційні держави ігнорують мирні пропозиції — потрібна повна перемога."
+                              : "Revolutionary states ignore peace offers — full victory required.");
+            }
+            if (allAccept || leaderOccupied75) {
+                return new PeaceForecast(true,
+                        isUkr ? "Прогноз: Ворог ПРИЙМЕ мир!" : "Forecast: Enemy WILL ACCEPT!",
+                        isUkr ? "Перевага сил або 75%+ окупації лідера — ворог прийме договір у межах ваших очок."
+                              : "Power advantage or 75%+ leader occupation — enemy will accept within your victory points.");
+            }
+
+            int turnsLeft = Math.max(1, (minTurns + 1) - warAge);
+            return new PeaceForecast(false,
+                    isUkr ? ("Прогноз: Може відхилити (ще " + turnsLeft + " х. / 75% окуп.)")
+                          : ("Forecast: May refuse (" + turnsLeft + "t left / 75% occ.)"),
+                    isUkr ? "Щоб ворог гарантовано прийняв мир: протримайте війну ще " + turnsLeft + " х., окупуйте 75%+ земель лідера або переважте його за силою армії."
+                          : "For guaranteed peace: wait " + turnsLeft + " more turns, occupy 75%+ of leader's land, or outmatch their military power.");
+        } catch (Exception ignored) {
+            return new PeaceForecast(true, isUkr ? "Прогноз: Мир" : "Forecast: Peace", "");
+        }
     }
 
     @Override
