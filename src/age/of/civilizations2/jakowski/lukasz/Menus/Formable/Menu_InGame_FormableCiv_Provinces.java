@@ -103,7 +103,7 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
                     nData.clear();
 
                     nData.add(new ME_Hover_2Type_Image(ownAll ? Images.iconTrue : Images.iconFalse));
-                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Провінції (ваші + васалів): " : "Provinces (yours + vassals): ") + controlled + " / " + required, ownAll ? CFG.COLOR_POSITIVE : CFG.COLOR_NEGATIVE_2));
+                    nData.add(new ME_Hover_2Type_Text((isUkr ? "Провінції (ваші + васали + союзники): " : "Provinces (yours + vassals + allies): ") + controlled + " / " + required, ownAll ? CFG.COLOR_POSITIVE : CFG.COLOR_NEGATIVE_2));
                     nElements.add(new MEHover_2E(nData));
                     nData.clear();
 
@@ -213,11 +213,11 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
                 nData.clear();
                 nData.add(new ME_Hover_2Type_Text(ukr
                         ? (VassalManager.absorbVassalProvsOnForm
-                            ? "УВІМК.: потрібні провінції васалів перейдуть під вас (повністю поглинутий васал зникне)."
-                            : "ВИМК.: держава сформується, а васали збережуть свої землі.")
+                            ? "УВІМК.: потрібні провінції васалів перейдуть під вас (землі союзників завжди лишаються в них)."
+                            : "ВИМК.: держава сформується, а васали й союзники збережуть свої землі.")
                         : (VassalManager.absorbVassalProvsOnForm
-                            ? "ON: required vassal provinces are absorbed (fully absorbed vassals disappear)."
-                            : "OFF: vassals keep their provinces while you form the state."),
+                            ? "ON: required vassal provinces are absorbed (ally provinces always stay with allies)."
+                            : "OFF: vassals and allies keep their provinces while you form the state."),
                         VassalManager.absorbVassalProvsOnForm ? CFG.COLOR_POSITIVE : CFG.COLOR_GOLD));
                 nElements.add(new MEHover_2E(nData));
                 nData.clear();
@@ -263,10 +263,12 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
         try {
             if (CFG.formableCivs_GameData == null || CFG.core == null) return;
             float alpha = CFG.settingsGD.PROV_ALPHA / 255.0f * 0.85f;
-            oSB.setColor(new Color(0.18f, 0.72f, 0.28f, alpha));
             int size = CFG.formableCivs_GameData.getProvincesSize();
             boolean checkFog = (CFG.FOG_OF_WAR == 2);
             boolean drewAny = false;
+
+            // Зеленим — провінції ваших васалів
+            oSB.setColor(new Color(0.18f, 0.72f, 0.28f, alpha));
             for (int i = 0; i < size; i++) {
                 int pID = CFG.formableCivs_GameData.getProvinceID(i);
                 if (pID < 0) continue;
@@ -280,6 +282,24 @@ public class Menu_InGame_FormableCiv_Provinces extends Menu {
                     drewAny = true;
                 }
             }
+
+            // Синім — провінції ваших союзників (залишаються в союзників, але зараховуються для формування)
+            oSB.setColor(new Color(0.18f, 0.58f, 0.96f, alpha));
+            for (int i = 0; i < size; i++) {
+                int pID = CFG.formableCivs_GameData.getProvinceID(i);
+                if (pID < 0) continue;
+                Province prov = CFG.core.getProv(pID);
+                if (prov == null || prov.getWastelandLvl() >= 0) continue;
+                if (checkFog && !CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getMetProv(pID)) continue;
+                int owner = prov.getCivId();
+                if (owner != pCivID && owner > 0 && owner < CFG.core.getCivsSize()
+                        && CFG.core.getCiv(owner).getPuppetOfCiv() != pCivID
+                        && (CFG.core.getCivsInAlliance(pCivID, owner) || CFG.core.getCivsAreAllied(pCivID, owner))) {
+                    prov.drawLandProv(oSB);
+                    drewAny = true;
+                }
+            }
+
             if (drewAny) {
                 RenderProvince.drawProvincesBorder_NextPlayer(oSB);
             }

@@ -784,8 +784,15 @@ public class VassalManager {
         }
     }
 
+    public static boolean isControlledForFormable(int civID, int owner) {
+        if (owner == civID) return true;
+        if (owner <= 0 || CFG.core == null || owner >= CFG.core.getCivsSize() || CFG.core.getCiv(owner) == null) return false;
+        if (CFG.core.getCiv(owner).getPuppetOfCiv() == civID) return true;
+        return CFG.core.getCivsInAlliance(civID, owner) || CFG.core.getCivsAreAllied(civID, owner);
+    }
+
     /**
-     * Перевіряє, чи володіє держава або її васали всіма провінціями для формування цивілізації.
+     * Перевіряє, чи володіє держава, її васали або союзники всіма провінціями для формування цивілізації.
      */
     public static boolean ownAllProvincesWithVassals(int civID) {
         try {
@@ -796,11 +803,9 @@ public class VassalManager {
                 if (pID < 0 || CFG.core.getProv(pID) == null) continue;
                 if (CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
                 int owner = CFG.core.getProv(pID).getCivId();
-                if (owner == civID) continue;
-                if (owner > 0 && owner < CFG.core.getCivsSize() && CFG.core.getCiv(owner).getPuppetOfCiv() == civID) {
-                    continue;
+                if (!isControlledForFormable(civID, owner)) {
+                    return false;
                 }
-                return false;
             }
             return true;
         } catch (Exception ignored) {
@@ -809,7 +814,7 @@ public class VassalManager {
     }
 
     /**
-     * Повертає кількість провінцій, що належать державі або її васалам для поточної формованої цивілізації.
+     * Повертає кількість провінцій, що належать державі, її васалам або союзникам для поточної формованої цивілізації.
      */
     public static int countFormableProvincesWithVassals(int civID) {
         int count = 0;
@@ -821,7 +826,7 @@ public class VassalManager {
                 if (pID < 0 || CFG.core.getProv(pID) == null) continue;
                 if (CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
                 int owner = CFG.core.getProv(pID).getCivId();
-                if (owner == civID || (owner > 0 && owner < CFG.core.getCivsSize() && CFG.core.getCiv(owner).getPuppetOfCiv() == civID)) {
+                if (isControlledForFormable(civID, owner)) {
                     count++;
                 }
             }
@@ -882,19 +887,39 @@ public class VassalManager {
 
             int origCapital = CFG.core.getCiv(civID).getCapitalProvID();
             Map<Integer, Integer> savedVassalOwners = new HashMap<Integer, Integer>();
+            Map<Integer, Integer> savedAllyOwners = new HashMap<Integer, Integer>();
             int size = CFG.formableCivs_GameData.getProvincesSize();
             for (int i = 0; i < size; i++) {
                 int pID = CFG.formableCivs_GameData.getProvinceID(i);
                 if (pID < 0 || CFG.core.getProv(pID) == null) continue;
                 if (CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
                 int owner = CFG.core.getProv(pID).getCivId();
-                if (owner != civID && owner > 0 && owner < CFG.core.getCivsSize() && CFG.core.getCiv(owner).getPuppetOfCiv() == civID) {
-                    savedVassalOwners.put(pID, owner);
-                    CFG.core.getProv(pID).setCivId(civID, false);
+                if (owner != civID && owner > 0 && owner < CFG.core.getCivsSize()) {
+                    if (CFG.core.getCiv(owner).getPuppetOfCiv() == civID) {
+                        savedVassalOwners.put(pID, owner);
+                        CFG.core.getProv(pID).setCivId(civID, false);
+                    } else if (CFG.core.getCivsInAlliance(civID, owner) || CFG.core.getCivsAreAllied(civID, owner)) {
+                        savedAllyOwners.put(pID, owner);
+                        CFG.core.getProv(pID).setCivId(civID, false);
+                    }
                 }
             }
 
             boolean formed = CFG.formCiv(civID);
+
+            // Провінції союзників ЗАВЖДИ залишаються у союзників (незалежно від тумблера)
+            for (Map.Entry<Integer, Integer> entry : savedAllyOwners.entrySet()) {
+                CFG.core.getProv(entry.getKey()).setCivId(entry.getValue(), false);
+                CFG.core.getProv(entry.getKey()).setIsCapital(false);
+            }
+            if (formed && origCapital >= 0 && savedAllyOwners.containsKey(CFG.core.getCiv(civID).getCapitalProvID())) {
+                CFG.core.getCiv(civID).setCapitalProvID(origCapital);
+                CFG.core.getProv(origCapital).setIsCapital(true);
+            }
+            for (Integer aID : new java.util.HashSet<Integer>(savedAllyOwners.values())) {
+                CFG.core.buildCivilizationRegions(aID);
+                CFG.core.buildCivilizationsRegions_TextOver(aID);
+            }
 
             if (formed && absorbVassalProvsOnForm) {
                 // Постійно приєднуємо потрібні провінції васалів до нової держави
@@ -993,19 +1018,38 @@ public class VassalManager {
                 if (CFG.core.getCiv(civID) == null || CFG.core.getCiv(civID).getIsPlayer()) return false;
                 if (!canFormCivWithVassals(civID, tag, true)) return false;
 
+                int origCapital = CFG.core.getCiv(civID).getCapitalProvID();
                 Map<Integer, Integer> savedVassalOwners = new HashMap<Integer, Integer>();
+                Map<Integer, Integer> savedAllyOwners = new HashMap<Integer, Integer>();
                 int size = CFG.formableCivs_GameData.getProvincesSize();
                 for (int i = 0; i < size; i++) {
                     int pID = CFG.formableCivs_GameData.getProvinceID(i);
                     if (pID < 0 || CFG.core.getProv(pID) == null || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
                     int owner = CFG.core.getProv(pID).getCivId();
-                    if (owner != civID && owner > 0 && owner < CFG.core.getCivsSize() && CFG.core.getCiv(owner).getPuppetOfCiv() == civID) {
-                        savedVassalOwners.put(pID, owner);
-                        CFG.core.getProv(pID).setCivId(civID, false);
+                    if (owner != civID && owner > 0 && owner < CFG.core.getCivsSize()) {
+                        if (CFG.core.getCiv(owner).getPuppetOfCiv() == civID) {
+                            savedVassalOwners.put(pID, owner);
+                            CFG.core.getProv(pID).setCivId(civID, false);
+                        } else if (CFG.core.getCivsInAlliance(civID, owner) || CFG.core.getCivsAreAllied(civID, owner)) {
+                            savedAllyOwners.put(pID, owner);
+                            CFG.core.getProv(pID).setCivId(civID, false);
+                        }
                     }
                 }
 
                 boolean formed = CFG.formCiv(civID);
+                for (Map.Entry<Integer, Integer> entry : savedAllyOwners.entrySet()) {
+                    CFG.core.getProv(entry.getKey()).setCivId(entry.getValue(), false);
+                    CFG.core.getProv(entry.getKey()).setIsCapital(false);
+                }
+                if (formed && origCapital >= 0 && savedAllyOwners.containsKey(CFG.core.getCiv(civID).getCapitalProvID())) {
+                    CFG.core.getCiv(civID).setCapitalProvID(origCapital);
+                    CFG.core.getProv(origCapital).setIsCapital(true);
+                }
+                for (Integer aID : new java.util.HashSet<Integer>(savedAllyOwners.values())) {
+                    CFG.core.buildCivilizationRegions(aID);
+                    CFG.core.buildCivilizationsRegions_TextOver(aID);
+                }
                 if (formed) {
                     double absorbedLoad = 0.0;
                     for (Map.Entry<Integer, Integer> entry : savedVassalOwners.entrySet()) {

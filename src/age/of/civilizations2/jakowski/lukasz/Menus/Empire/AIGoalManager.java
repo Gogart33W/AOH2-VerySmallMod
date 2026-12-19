@@ -191,7 +191,7 @@ public class AIGoalManager {
                                 if (pID < 0 || CFG.core.getProv(pID) == null || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
                                 totalReq++;
                                 int owner = CFG.core.getProv(pID).getCivId();
-                                if (owner == civID || (owner > 0 && owner < CFG.core.getCivsSize() && CFG.core.getCiv(owner).getPuppetOfCiv() == civID)) {
+                                if (age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.isControlledForFormable(civID, owner)) {
                                     owned++;
                                 } else {
                                     missing.add(pID);
