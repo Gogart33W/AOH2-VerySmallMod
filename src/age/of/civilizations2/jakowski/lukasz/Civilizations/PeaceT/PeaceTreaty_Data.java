@@ -1868,7 +1868,29 @@ public class PeaceTreaty_Data {
             try {
                 if (nProvinceID < 0 || CFG.core.getProv(nProvinceID).getSeaProv() || !this.drawProvOwners.get((int)nProvinceID).isToTake) break block18;
                 int trueOwner = CFG.core.getProv(nProvinceID).getTrueOwnerOfProv();
-                if (!this.isOpposingSide(nCivID, trueOwner)) break block18;
+                if (!this.isOpposingSide(pointsUsedByCivID, trueOwner)) break block18;
+                // Якщо отримувач (nCivID) — третя сторона (повернення ядер), перемикаємо повернення напряму з поверненням/зняттям очок
+                if (this.getDemandsObj(nCivID) == null && nCivID > 0 && nCivID != pointsUsedByCivID) {
+                    if (this.drawProvOwners.get(nProvinceID).isTaken == pointsUsedByCivID && this.drawProvOwners.get(nProvinceID).iCivID == nCivID) {
+                        this.adjustCivVictoryPoints(pointsUsedByCivID, this.drawProvOwners.get(nProvinceID).iProvinceValue);
+                        this.drawProvOwners.get(nProvinceID).isTaken = -1;
+                        this.drawProvOwners.get(nProvinceID).iCivID = trueOwner;
+                        this.addProvincesLeftToTake(nProvinceID);
+                        removePendingCoreReturn(nProvinceID);
+                        if (CFG.menus.getInGame_PeaceTreaty()) CFG.menus.rebuildInGame_PeaceTreaty_Scores();
+                        return false;
+                    } else if (this.drawProvOwners.get(nProvinceID).isTaken <= 0) {
+                        int pCost = this.drawProvOwners.get(nProvinceID).iProvinceValue;
+                        if (this.getCivVictoryPointsLeft(pointsUsedByCivID) < pCost) return false;
+                        this.adjustCivVictoryPoints(pointsUsedByCivID, -pCost);
+                        this.drawProvOwners.get(nProvinceID).isTaken = pointsUsedByCivID;
+                        this.drawProvOwners.get(nProvinceID).iCivID = nCivID;
+                        this.removeProvincesLeftToTake(nProvinceID);
+                        queueThirdPartyCoreReturn(nProvinceID, trueOwner, nCivID, pointsUsedByCivID);
+                        if (CFG.menus.getInGame_PeaceTreaty()) CFG.menus.rebuildInGame_PeaceTreaty_Scores();
+                        return true;
+                    }
+                }
                 this.iLastTakenID = nProvinceID;
                 if (this.drawProvOwners.get((int)nProvinceID).isTaken > 0) {
                     int i;
@@ -2171,6 +2193,10 @@ public class PeaceTreaty_Data {
         return this.getOpposingDemandsList(civID);
     }
 
+    public final PeaceTreaty_Demands getDemandsObjPublic(int civID) {
+        return this.getDemandsObj(civID);
+    }
+
     private int getCivVictoryPointsLeft(int civID) {
         for (int i = 0; i < this.peaceTreatyGD.civsDemandsDefenders.size(); ++i) {
             if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get(i)).iCivID == civID) {
@@ -2263,12 +2289,14 @@ public class PeaceTreaty_Data {
         final int vassalCivID;
         final int loserCivID;
         final int winnerCivID;
+        final int newLordCivID; // == vassalCivID for independence, == winnerCivID for transfer vassalage
         final int createdTurn;
 
-        PendingFreeVassal(int v, int l, int w, int turn) {
+        PendingFreeVassal(int v, int l, int w, int newLord, int turn) {
             this.vassalCivID = v;
             this.loserCivID = l;
             this.winnerCivID = w;
+            this.newLordCivID = newLord;
             this.createdTurn = turn;
         }
     }
@@ -2282,12 +2310,36 @@ public class PeaceTreaty_Data {
         pendingCoreReturns.add(new PendingCoreReturn(pID, loserCivID, thirdCivID, winnerCivID, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
     }
 
+    public static void removePendingCoreReturn(int pID) {
+        for (PendingCoreReturn e : pendingCoreReturns) {
+            if (e.provID == pID) pendingCoreReturns.remove(e);
+        }
+    }
+
+    public static boolean isPendingFreeVassal(int vassalCivID) {
+        for (PendingFreeVassal fv : pendingFreeVassals) {
+            if (fv.vassalCivID == vassalCivID) return true;
+        }
+        return false;
+    }
+
+    public static boolean isPendingIndependentRelease(int releaseCivID) {
+        for (PendingIndependentRelease ir : pendingIndependentReleases) {
+            if (ir.releaseCivID == releaseCivID) return true;
+        }
+        return false;
+    }
+
     public static void queueIndependentRelease(int releaseCivID, int loserCivID, int winnerCivID, List<Integer> provs) {
         pendingIndependentReleases.add(new PendingIndependentRelease(releaseCivID, loserCivID, winnerCivID, provs, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
     }
 
     public static void queueFreeVassal(int vassalCivID, int loserCivID, int winnerCivID) {
-        pendingFreeVassals.add(new PendingFreeVassal(vassalCivID, loserCivID, winnerCivID, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
+        pendingFreeVassals.add(new PendingFreeVassal(vassalCivID, loserCivID, winnerCivID, vassalCivID, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
+    }
+
+    public static void queueTransferVassal(int vassalCivID, int loserCivID, int winnerCivID) {
+        pendingFreeVassals.add(new PendingFreeVassal(vassalCivID, loserCivID, winnerCivID, winnerCivID, age.of.civilizations2.jakowski.lukasz.GameCalendar.TURNID));
     }
 
     public static void processPendingCoreReturns() {
@@ -2313,11 +2365,17 @@ public class PeaceTreaty_Data {
                 }
                 if (!CFG.core.getCivsAtWar(fv.winnerCivID, fv.loserCivID)) {
                     if (CFG.core.getCiv(fv.vassalCivID).getPuppetOfCiv() == fv.loserCivID) {
-                        CFG.core.getCiv(fv.vassalCivID).setPuppetOfCivId(fv.vassalCivID);
                         if (CFG.core.getCiv(fv.loserCivID) != null) {
                             CFG.core.getCiv(fv.loserCivID).removeVassalN(fv.vassalCivID);
                         }
-                        age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.onVassalLiberated(fv.vassalCivID);
+                        if (fv.newLordCivID == fv.winnerCivID && fv.winnerCivID > 0) {
+                            CFG.core.getCiv(fv.vassalCivID).setPuppetOfCivId(fv.winnerCivID);
+                            age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.registerVassalStart(fv.vassalCivID, fv.winnerCivID);
+                            age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.syncVassalWithLord(fv.winnerCivID, fv.vassalCivID);
+                        } else {
+                            CFG.core.getCiv(fv.vassalCivID).setPuppetOfCivId(fv.vassalCivID);
+                            age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager.onVassalLiberated(fv.vassalCivID);
+                        }
                         float rel = CFG.core.getCiv(fv.vassalCivID).getRelationD(fv.winnerCivID);
                         CFG.core.getCiv(fv.vassalCivID).setRelationD(fv.winnerCivID, Math.min(100.0f, rel + 35.0f));
                     }

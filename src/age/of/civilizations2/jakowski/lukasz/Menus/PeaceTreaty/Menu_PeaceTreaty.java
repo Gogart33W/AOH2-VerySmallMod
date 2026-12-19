@@ -37,7 +37,6 @@ public class Menu_PeaceTreaty extends Menu {
     private int selectedFormableIdx = 0;
     private int idFormableTakeBtn = -1;
     private int idFormableNextBtn = -1;
-    private int idExtraBtn = -1;
     private int idNegotiateBtn = -1;
 
     public Menu_PeaceTreaty() {
@@ -175,30 +174,12 @@ public class Menu_PeaceTreaty extends Menu {
         } catch (Exception ignored) {
         }
 
-        // Кнопки додаткових умов миру (звільнення / ядра) та переговорів (торг / контрпропозиція) — зліва зверху, щоб не перекривати панель вимог праворуч
+        // Кнопка переговорів (торг / контрпропозиція) — зліва зверху, без перекриття панелі вимог
         try {
             boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
             int topBtnY = topH + CFG.TEXT_HEIGHT_DEFAULT + CFG.PADD * 3;
             int topBtnW = Math.min(CFG.BUTTON_W * 2, Math.max(CFG.BUTTON_W + CFG.BUTTON_W / 2, CFG.GAMEWIDTH / 6));
-            int extraX = CFG.PADD * 2;
-            menuElements.add(new Button_Game(isUkr ? "Звільнення / Ядра" : "Liberate / Cores", -1, extraX, topBtnY, topBtnW) {
-                @Override
-                public void buildElemHover() {
-                    boolean ukr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
-                    ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
-                    ArrayList<ME_Hover_2Type> nData = new ArrayList<ME_Hover_2Type>();
-                    nData.add(new ME_Hover_2Type_Text(
-                            ukr ? "Звільнити народ як незалежну державу (у 2р. дешевше), розірвати чужий васалітет або повернути ядра."
-                                : "Liberate independent states (50% cost), free enemy vassals, or return third-party cores.",
-                            CFG.COLOR_HOVER_TITLE
-                    ));
-                    nElements.add(new MEHover_2E(nData));
-                    this.menuElemHover = new ME_Hover_v2(nElements);
-                }
-            });
-            this.idExtraBtn = menuElements.size() - 1;
-
-            int negX = extraX + topBtnW + CFG.PADD;
+            int negX = CFG.PADD * 2;
             menuElements.add(new Button_Game(isUkr ? "Переговори / Торг" : "Negotiate / Counter", -1, negX, topBtnY, topBtnW) {
                 @Override
                 public void buildElemHover() {
@@ -348,10 +329,6 @@ public class Menu_PeaceTreaty extends Menu {
             boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
             this.getMenuElem(this.idFormableTakeBtn).setTextE((isUkr ? "Для формування: " : "Formable: ") + CFG.lang.getCiv(fTag) + " (" + (this.selectedFormableIdx + 1) + "/" + this.formableTags.size() + ")");
             this.getMenuElem(this.idFormableTakeBtn).buildElemHover();
-            return;
-        }
-        if (this.idExtraBtn >= 0 && iID == this.idExtraBtn) {
-            Menu_PeaceTreaty_Extra.toggle();
             return;
         }
         if (this.idNegotiateBtn >= 0 && iID == this.idNegotiateBtn) {
