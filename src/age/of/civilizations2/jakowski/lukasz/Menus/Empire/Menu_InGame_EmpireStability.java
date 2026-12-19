@@ -27,35 +27,24 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
- * Menu_InGame_EmpireStability - спеціальна панель внутрішньої стабільності лише для власної держави гравця.
- * Має два режими:
- * 1) Панель рішень та зведення з чистим UI.
- * 2) Режим карти стабільності: приховує інші країни, підсвічуючи кожну провінцію гравця
- *    (зелений/жовтий/червоний) з миттєвою підказкою під курсором.
+ * Menu_InGame_EmpireStability - мапова панель внутрішньої стабільності держави гравця.
+ * Відкривається одразу в режимі карти стабільності (зелений/жовтий/червоний для власних провінцій)
+ * з компактною бічною панеллю діагностики причин невдоволення та державних рішень.
  */
 public class Menu_InGame_EmpireStability extends Menu {
     private static int menuID = -1;
     private static Menu_InGame_EmpireStability instance = null;
-    private static boolean showOnlyTroubled = true;
-    private static boolean stabilityMapMode = false;
-    private static int cachedCivID = -1;
+    private static volatile boolean stabilityMapMode = false;
+    private static volatile int cachedCivID = -1;
 
-    private int idCloseBtnTop = -1;
-    private int idCloseBtnBottom = -1;
-    private int idMapModeBtn = -1;
-    private int idFilterBtn = -1;
+    private int idCloseBtn = -1;
     private int idModeToggleBtn = -1;
     private int idHoverInfoBtn = -1;
     private final int[] idDecBtns = new int[]{-1, -1, -1, -1};
-    private final List<Integer> lProvIDs = new ArrayList<Integer>();
-    private final List<Integer> lProvBtnIDs = new ArrayList<Integer>();
+    private int lastHoveredProvID = -999;
 
     public Menu_InGame_EmpireStability() {
         this.rebuild();
@@ -63,7 +52,7 @@ public class Menu_InGame_EmpireStability extends Menu {
 
     public static void open() {
         try {
-            stabilityMapMode = false;
+            stabilityMapMode = true;
             if (instance == null || menuID < 0) {
                 instance = new Menu_InGame_EmpireStability();
                 menuID = CFG.menus.addNewMenuToViewID(CFG.menus.IN_GAME_MENU, instance);
@@ -85,13 +74,19 @@ public class Menu_InGame_EmpireStability extends Menu {
         }
     }
 
+    public static void refreshIfOpen() {
+        try {
+            if (instance != null && instance.getVisibleM() && stabilityMapMode) {
+                instance.lastHoveredProvID = -999;
+                instance.rebuild();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     public void rebuild() {
-        this.lProvIDs.clear();
-        this.lProvBtnIDs.clear();
-        this.idCloseBtnTop = -1;
-        this.idCloseBtnBottom = -1;
-        this.idMapModeBtn = -1;
-        this.idFilterBtn = -1;
+        this.idCloseBtn = -1;
+        this.idModeToggleBtn = -1;
         this.idHoverInfoBtn = -1;
         for (int i = 0; i < 4; i++) {
             this.idDecBtns[i] = -1;
@@ -108,144 +103,93 @@ public class Menu_InGame_EmpireStability extends Menu {
         cachedCivID = pCiv;
 
         boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
-        int btnH = CFG.BUTTON_H;
-        int titleH = CFG.BUTTON_H * 4 / 5;
+        float scale = (CFG.GUI_SCALE > 0) ? Math.max(1.0f, CFG.GUI_SCALE / 2.0f) : 1.0f;
 
-        if (stabilityMapMode) {
-            // Компактна верхня панель у режимі карти стабільності (карта світу повністю вільна для кліків і зуму!)
-            int panelW = Math.min((int)(CFG.CIV_INFO_MENU_WIDTH * 2.4f), CFG.GAMEWIDTH - CFG.PADD * 4);
-            int panelX = CFG.GAMEWIDTH / 2 - panelW / 2;
-            int y = CFG.PADD * 2;
+        int topBarH = IMGManager.getIMG(Images.topBar).getHeight();
+        int panelW = Math.min(Math.round(430f * scale), CFG.GAMEWIDTH - CFG.PADD * 4);
+        int panelX = CFG.GAMEWIDTH - panelW - CFG.PADD * 2;
+        int panelY = topBarH + CFG.PADD * 2;
 
-            String civName = (pCiv > 0 && CFG.core.getCiv(pCiv) != null) ? CFG.core.getCiv(pCiv).getCivName() : "";
-            String mapTitle = (isUkr ? "КАРТА СТАБІЛЬНОСТІ: " : "STABILITY MAP: ") + civName
-                    + (isUkr ? "  [Зелений: ОК | Жовтий: Нестабільна | Червоний: Бунт]"
-                             : "  [Green: OK | Yellow: Unstable | Red: Revolt]");
-            menuElements.add(new TextTitleStyle(mapTitle, -1, panelX, y, panelW, titleH));
-            y += titleH + CFG.PADD;
-
-            int halfW = (panelW - CFG.PADD) / 2;
-            PanelButton backToMenuBtn = new PanelButton(
-                    isUkr ? "Назад до меню рішень" : "Back to Decisions Menu",
-                    -1, panelX, y, halfW, btnH * 4 / 5, true, new Color(0.20f, 0.45f, 0.75f, 1.0f)
-            );
-            menuElements.add(backToMenuBtn);
-            this.idMapModeBtn = menuElements.size() - 1;
-
-            PanelButton closeBtn = new PanelButton(
-                    isUkr ? "Закрити (ESC)" : "Close (ESC)",
-                    -1, panelX + halfW + CFG.PADD, y, halfW, btnH * 4 / 5, true, new Color(0.65f, 0.22f, 0.22f, 1.0f)
-            );
-            menuElements.add(closeBtn);
-            this.idCloseBtnTop = menuElements.size() - 1;
-            y += btnH * 4 / 5 + CFG.PADD;
-
-            PanelButton hoverBar = new PanelButton(
-                    isUkr ? "Наведіть курсор на будь-яку вашу провінцію на карті..." : "Hover over any of your provinces on the map...",
-                    -1, panelX, y, panelW, btnH * 4 / 5, false, CFG.COLOR_GOLD
-            );
-            menuElements.add(hoverBar);
-            this.idHoverInfoBtn = menuElements.size() - 1;
-            y += btnH * 4 / 5 + CFG.PADD * 2;
-
-            this.initMenu(null, 0, 0, CFG.GAMEWIDTH, y, menuElements, true, false, false);
-            ensureStabilityMapRenderer(pCiv);
-            return;
-        }
-
-        // Звичайне вікно управління стабільністю (чіткі плашки, без прозорого кашоподібного списку)
-        restoreDefaultRenderer();
-        int btnW = Math.min((int)(CFG.CIV_INFO_MENU_WIDTH * 2.1f), CFG.GAMEWIDTH - CFG.PADD * 6);
-        int btnX = CFG.GAMEWIDTH / 2 - btnW / 2;
-        int curY = CFG.PADD * 3;
+        int titleH = Math.max(24, CFG.BUTTON_H * 7 / 10);
+        int rowH = Math.max(28, CFG.BUTTON_H * 3 / 4);
+        int decH = Math.max(32, CFG.BUTTON_H * 4 / 5);
+        int pad = CFG.PADD;
+        int curY = 0;
 
         String civName = (pCiv > 0 && CFG.core.getCiv(pCiv) != null) ? CFG.core.getCiv(pCiv).getCivName() : "";
-        String titleText = (isUkr ? "ВНУТРІШНЯ СТАБІЛЬНІСТЬ: " : "INTERNAL STABILITY: ") + civName;
-        menuElements.add(new TextTitleStyle(titleText, -1, btnX, curY, btnW, titleH));
-        curY += titleH + CFG.PADD * 2;
-
-        // Головні кнопки зверху: Карта стабільності + Закрити
-        int halfW = (btnW - CFG.PADD) / 2;
-        PanelButton mapModeBtn = new PanelButton(
-                isUkr ? "ПОКАЗАТИ НА КАРТІ (Тільки моя країна)" : "SHOW ON MAP (My Country Only)",
-                -1, btnX, curY, halfW, btnH, true, new Color(0.18f, 0.72f, 0.30f, 1.0f)
-        );
-        menuElements.add(mapModeBtn);
-        this.idMapModeBtn = menuElements.size() - 1;
-
-        PanelButton closeTop = new PanelButton(
-                isUkr ? "Повернутися до гри (Закрити)" : "Return to Game (Close)",
-                -1, btnX + halfW + CFG.PADD, curY, halfW, btnH, true, new Color(0.60f, 0.24f, 0.24f, 1.0f)
-        );
-        menuElements.add(closeTop);
-        this.idCloseBtnTop = menuElements.size() - 1;
-        curY += btnH + CFG.PADD;
-
-        boolean wild = EmpireStabilityManager.wildChaosMode;
-        PanelButton modeBtn = new PanelButton(
-                isUkr
-                        ? (wild ? "[ВКЛ] Дикий режим (максимум воєн і хардкорних бунтів)" : "[ВИКЛ] Дикий режим (Реалістичний баланс)")
-                        : (wild ? "[ON] Wild Chaos Mode (Max Wars & Hardcore Unrest)" : "[OFF] Wild Chaos Mode (Realistic Balance)"),
-                -1, btnX, curY, btnW, btnH * 4 / 5, true,
-                wild ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_POSITIVE
-        );
-        menuElements.add(modeBtn);
-        this.idModeToggleBtn = menuElements.size() - 1;
-        curY += btnH * 4 / 5 + CFG.PADD * 2;
+        menuElements.add(new TextTitleStyle(
+                (isUkr ? "СТАБІЛЬНІСТЬ: " : "STABILITY: ") + civName,
+                -1, 0, curY, panelW, titleH
+        ));
+        curY += titleH + pad;
 
         if (pCiv > 0 && CFG.core.getCiv(pCiv) != null) {
             final int civID = pCiv;
             EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(civID);
+            EmpireStabilityManager.EmpireDiagnosis diag = EmpireStabilityManager.getDiagnosis(civID);
             int taxPct = Math.round(CFG.core.getCiv(civID).getTaxationLvl() * 100.0f);
             int weariness = EmpireStabilityManager.getWarWeariness(civID);
 
-            String summary1 = isUkr
-                    ? ("Управління: " + stats.govLoad + "/" + stats.capacity
-                            + (stats.isOverextended ? (" (+" + stats.overPct + "%)") : " (OK)")
-                            + " | Поневолені: " + stats.subjugatedPct + "%"
-                            + " | Щастя: " + stats.avgHappiPct + "%")
-                    : ("Governance: " + stats.govLoad + "/" + stats.capacity
-                            + (stats.isOverextended ? (" (+" + stats.overPct + "%)") : " (OK)")
-                            + " | Subjugated: " + stats.subjugatedPct + "%"
-                            + " | Happiness: " + stats.avgHappiPct + "%");
-            menuElements.add(new PanelButton(summary1, -1, btnX, curY, btnW, btnH * 4 / 5, false,
-                    stats.isOverextended ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_POSITIVE));
-            curY += btnH * 4 / 5 + CFG.PADD;
-
-            String summary2 = isUkr
-                    ? ("Податки: " + taxPct + "% | Втома від війни: " + weariness
-                            + " | Проблемних провінцій: " + stats.highUnrestProvs
-                            + " | Макс. ризик: " + stats.maxRevRiskPct + "%")
-                    : ("Taxes: " + taxPct + "% | War Weariness: " + weariness
-                            + " | Troubled provs: " + stats.highUnrestProvs
-                            + " | Max risk: " + stats.maxRevRiskPct + "%");
-            menuElements.add(new PanelButton(summary2, -1, btnX, curY, btnW, btnH * 4 / 5, false, CFG.COLOR_GOLD));
-            curY += btnH * 4 / 5 + CFG.PADD * 2;
-
-            // Секція рішень
-            menuElements.add(new TextTitleStyle(
-                    isUkr ? "РІШЕННЯ ДЛЯ СТАБІЛІЗАЦІЇ КРАЇНИ" : "COUNTRY STABILIZATION DECISIONS",
-                    -1, btnX, curY, btnW, titleH
+            // 1. Управління та перенапруження
+            String govStr = isUkr
+                    ? ("Управління: " + stats.govLoad + " / " + stats.capacity
+                            + (stats.isOverextended ? (" (+" + stats.overPct + "%)") : " (Норма)"))
+                    : ("Governance: " + stats.govLoad + " / " + stats.capacity
+                            + (stats.isOverextended ? (" (+" + stats.overPct + "%)") : " (OK)"));
+            menuElements.add(new PanelButton(
+                    govStr, -1, 0, curY, panelW, rowH, false,
+                    stats.isOverextended ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_POSITIVE
             ));
-            curY += titleH + CFG.PADD;
+            curY += rowH + pad;
+
+            // 2. Підсумок по регіонах (без довгого списку провінцій)
+            String regStr = isUkr
+                    ? ("Регіони: Спокійні " + diag.calmProvs + " | Напруж. " + diag.tenseProvs + " | Бунтівні " + diag.revoltProvs)
+                    : ("Regions: Calm " + diag.calmProvs + " | Tense " + diag.tenseProvs + " | Revolt " + diag.revoltProvs);
+            Color regColor = (diag.revoltProvs > 0)
+                    ? CFG.COLOR_NEGATIVE_2
+                    : (diag.tenseProvs > 0 ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE);
+            menuElements.add(new PanelButton(regStr, -1, 0, curY, panelW, rowH, false, regColor));
+            curY += rowH + pad;
+
+            // 3. Що турбує населення (головні причини)
+            String causesStr = buildCausesSummary(stats, diag, taxPct, weariness, isUkr);
+            menuElements.add(new PanelButton(
+                    causesStr, -1, 0, curY, panelW, rowH, false,
+                    (diag.unassimilatedProvs > 0 || diag.foreignCoreProvs > 0 || diag.lowHappiProvs > 0)
+                            ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE
+            ));
+            curY += rowH + pad;
+
+            // 4. Живий індикатор провінції під курсором на карті
+            PanelButton hoverBar = new PanelButton(
+                    isUkr ? "Наведіть курсор на вашу провінцію на карті" : "Hover your province on the map",
+                    -1, 0, curY, panelW, rowH, false, CFG.COLOR_TEXT_NUM_OF_PROVINCES
+            );
+            menuElements.add(hoverBar);
+            this.idHoverInfoBtn = menuElements.size() - 1;
+            curY += rowH + pad * 2;
+
+            // 5. Державні рішення врегулювання
+            menuElements.add(new TextTitleStyle(
+                    isUkr ? "ЗАХОДИ ВРЕГУЛЮВАННЯ" : "STABILIZATION POLICIES",
+                    -1, 0, curY, panelW, titleH
+            ));
+            curY += titleH + pad;
 
             for (int d = 0; d < 4; d++) {
                 final int decID = d;
-                int dx = (d % 2 == 0) ? btnX : (btnX + halfW + CFG.PADD);
-                int dy = curY + (d / 2) * (btnH + CFG.PADD);
-
                 int gCost = EmpireStabilityManager.getDecisionGoldCost(civID, decID);
-                int dCost = EmpireStabilityManager.getDecisionDiploCost(decID);
                 int cdLeft = EmpireStabilityManager.getDecisionCooldownLeft(civID, decID);
-                boolean canAfford = CFG.core.getCiv(civID).getGold() >= gCost
-                        && CFG.core.getCiv(civID).getDiploPoints() >= dCost
-                        && cdLeft == 0;
+                boolean canAfford = EmpireStabilityManager.canExecuteDecision(civID, decID);
 
                 String label = getDecisionTitle(decID, isUkr)
-                        + (cdLeft > 0 ? (" [" + cdLeft + (isUkr ? "х]" : "t]")) : (" (" + gCost + "g)"));
+                        + (cdLeft > 0 ? (" [" + cdLeft + (isUkr ? " х.]" : " t.]")) : (" (" + CFG.getNumberWthSpaces("" + gCost) + " зол.)"));
 
-                PanelButton decBtn = new PanelButton(label, -1, dx, dy, halfW, btnH, canAfford,
-                        canAfford ? CFG.COLOR_POSITIVE : new Color(0.45f, 0.45f, 0.50f, 1.0f)) {
+                PanelButton decBtn = new PanelButton(
+                        label, -1, 0, curY, panelW, decH, canAfford,
+                        canAfford ? CFG.COLOR_POSITIVE : new Color(0.45f, 0.45f, 0.50f, 1.0f)
+                ) {
                     @Override
                     public void buildElemHover() {
                         if (!CFG.getIsDesktop()) {
@@ -271,19 +215,35 @@ public class Menu_InGame_EmpireStability extends Menu {
 
                             int gc = EmpireStabilityManager.getDecisionGoldCost(civID, decID);
                             int dc = EmpireStabilityManager.getDecisionDiploCost(decID);
+                            int mc = EmpireStabilityManager.getDecisionMoveCost(decID);
                             int cd = EmpireStabilityManager.getDecisionCooldownLeft(civID, decID);
 
-                            nData.add(new ME_Hover_2Type_Text(
-                                    (ukr ? "Вартість: " : "Cost: ") + gc + (ukr ? " зол., " : " gold, ") + CFG.getPrecision2((float)dc / 10.0f, 10) + (ukr ? " дипл." : " diplo"),
-                                    (CFG.core.getCiv(civID).getGold() >= gc && CFG.core.getCiv(civID).getDiploPoints() >= dc)
-                                            ? CFG.COLOR_POSITIVE : CFG.COLOR_NEGATIVE_2
-                            ));
+                            StringBuilder costSb = new StringBuilder();
+                            costSb.append(ukr ? "Вартість: " : "Cost: ")
+                                    .append(CFG.getNumberWthSpaces("" + gc)).append(ukr ? " зол., " : " gold, ")
+                                    .append(CFG.getPrecision2((float)dc / 10.0f, 10)).append(ukr ? " дипл." : " diplo");
+                            if (mc > 0) {
+                                costSb.append(", ").append(CFG.getPrecision2((float)mc / 10.0f, 10)).append(ukr ? " руху" : " mov.");
+                            }
+                            boolean resOk = CFG.core.getCiv(civID).getGold() >= gc
+                                    && CFG.core.getCiv(civID).getDiploPoints() >= dc
+                                    && CFG.core.getCiv(civID).getMovemPoints() >= mc;
+                            nData.add(new ME_Hover_2Type_Text(costSb.toString(), resOk ? CFG.COLOR_POSITIVE : CFG.COLOR_NEGATIVE_2));
                             nElements.add(new MEHover_2E(nData));
                             nData.clear();
 
+                            if (decID == EmpireStabilityManager.DEC_PACIFICATION && CFG.core.getCiv(civID).getNumberOfUnits() < 800) {
+                                nData.add(new ME_Hover_2Type_Text(
+                                        ukr ? "Потрібно щонайменше 800 вояків у війську." : "Requires at least 800 troops.",
+                                        CFG.COLOR_NEGATIVE_2
+                                ));
+                                nElements.add(new MEHover_2E(nData));
+                                nData.clear();
+                            }
+
                             if (cd > 0) {
                                 nData.add(new ME_Hover_2Type_Text(
-                                        (ukr ? "Перезарядка: " : "Cooldown: ") + cd + (ukr ? " ходів" : " turns"),
+                                        (ukr ? "Перезарядка: " : "Cooldown: ") + cd + (ukr ? " х." : " turns"),
                                         CFG.COLOR_GOLD
                                 ));
                                 nElements.add(new MEHover_2E(nData));
@@ -299,134 +259,80 @@ public class Menu_InGame_EmpireStability extends Menu {
                     @Override
                     public void drawMEH2(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
                         if (this.menuElemHover != null) {
-                            this.menuElemHover.drawAlwaysBelowMEH(oSB, TouchPosHelper.getMouseX(), TouchPosHelper.getMouseY() + CFG.PADD * 2);
+                            this.menuElemHover.drawAlwaysBelowMEH(
+                                    oSB,
+                                    Math.max(CFG.PADD, Menu_InGame_EmpireStability.this.getPosX() - 340),
+                                    TouchPosHelper.getMouseY()
+                            );
                         }
                     }
                 };
                 menuElements.add(decBtn);
                 this.idDecBtns[d] = menuElements.size() - 1;
-            }
-            curY += 2 * (btnH + CFG.PADD) + CFG.PADD;
-
-            // Кнопка фільтру провінцій
-            String filterText = showOnlyTroubled
-                    ? (isUkr ? "Фільтр: ЛИШЕ ПРОБЛЕМНІ (натисніть, щоб показати всі)" : "Filter: TROUBLED ONLY (click for all)")
-                    : (isUkr ? "Фільтр: УСІ МОЇ ПРОВІНЦІЇ (натисніть для проблемних)" : "Filter: ALL MY PROVINCES (click for troubled)");
-            PanelButton filterBtn = new PanelButton(filterText, -1, btnX, curY, btnW, btnH * 4 / 5, true, CFG.COLOR_GOLD) {
-                @Override
-                public void buildElemHover() {
-                    ArrayList<MEHover_2E> nElements = new ArrayList<>();
-                    List<ME_Hover_2Type> nData = new ArrayList<>();
-                    boolean ukr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
-                    nData.add(new ME_Hover_2Type_Text(
-                            ukr ? "Перемикає список між усіма вашими провінціями та лише тими, де падає стабільність або росте ризик бунту."
-                                : "Toggles between all your provinces and only those with low stability, low happiness, or rising revolt risk.",
-                            CFG.COLOR_HOVER_TITLE
-                    ));
-                    nElements.add(new MEHover_2E(nData));
-                    this.menuElemHover = new ME_Hover_v2(nElements);
-                }
-            };
-            menuElements.add(filterBtn);
-            this.idFilterBtn = menuElements.size() - 1;
-            curY += btnH * 4 / 5 + CFG.PADD * 2;
-
-            // Компактний список найпроблемніших провінцій (до 20 шт.) із чіткими плашками
-            menuElements.add(new TextTitleStyle(
-                    isUkr ? "ТОП ПРОБЛЕМНИХ ПРОВІНЦІЙ (або відкрийте КАРТУ вище)" : "TOP TROUBLED PROVINCES (or open MAP above)",
-                    -1, btnX, curY, btnW, titleH
-            ));
-            curY += titleH + CFG.PADD;
-
-            final Map<Integer, Float> sortScore = new HashMap<Integer, Float>();
-            List<Integer> myProvs = new ArrayList<Integer>();
-            int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
-            for (int i = 0; i < numProvs; i++) {
-                int pID = CFG.core.getCiv(civID).getProvID(i);
-                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
-                if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0) continue;
-
-                float stab = CFG.core.getProv(pID).getProviStability();
-                float happi = CFG.core.getProv(pID).getHappi();
-                float rev = CFG.core.getProv(pID).getRevRisk();
-                boolean troubled = (stab < 0.90f || rev > 0.05f || happi < 0.65f);
-                if (showOnlyTroubled && !troubled) continue;
-
-                float s = rev * 3.0f + (1.0f - stab) * 2.0f + (1.0f - happi);
-                sortScore.put(pID, s);
-                myProvs.add(pID);
-            }
-
-            Collections.sort(myProvs, new Comparator<Integer>() {
-                @Override
-                public int compare(Integer a, Integer b) {
-                    return Float.compare(sortScore.get(b), sortScore.get(a));
-                }
-            });
-
-            if (myProvs.isEmpty()) {
-                menuElements.add(new PanelButton(
-                        isUkr ? "Усі провінції спокійні та стабільні!" : "All provinces are calm and stable!",
-                        -1, btnX, curY, btnW, btnH, false, CFG.COLOR_POSITIVE
-                ));
-                curY += btnH + CFG.PADD;
-            } else {
-                int maxDisplay = Math.min(myProvs.size(), 25);
-                for (int i = 0; i < maxDisplay; i++) {
-                    int pID = myProvs.get(i);
-                    String pName = CFG.core.getProv(pID).getName();
-                    int stabPct = Math.round(CFG.core.getProv(pID).getProviStability() * 100.0f);
-                    int happiPct = Math.round(CFG.core.getProv(pID).getHappi() * 100.0f);
-                    int revPct = Math.round(CFG.core.getProv(pID).getRevRisk() * 100.0f);
-                    String info = EmpireStabilityManager.getProvinceUnrestInfo(civID, pID, isUkr);
-
-                    Color accent = (revPct >= 40 || stabPct < 60)
-                            ? CFG.COLOR_NEGATIVE_2
-                            : ((stabPct < 90 || revPct >= 15) ? CFG.COLOR_GOLD : CFG.COLOR_POSITIVE);
-                    String prefix = (revPct >= 40) ? "[!!] " : ((stabPct < 90 || revPct >= 15) ? "[!] " : "[OK] ");
-                    String row = prefix + pName
-                            + " | " + (isUkr ? "Стаб:" : "Stab:") + stabPct + "%"
-                            + " | " + (isUkr ? "Щастя:" : "Hap:") + happiPct + "%"
-                            + " | " + (isUkr ? "Бунт:" : "Rev:") + revPct + "%"
-                            + " | " + info;
-
-                    PanelButton provBtn = new PanelButton(row, -1, btnX, curY, btnW, btnH * 4 / 5, true, accent);
-                    menuElements.add(provBtn);
-                    this.lProvIDs.add(pID);
-                    this.lProvBtnIDs.add(menuElements.size() - 1);
-                    curY += btnH * 4 / 5 + CFG.PADD;
-                }
+                curY += decH + pad;
             }
         }
 
-        curY += CFG.PADD;
-        PanelButton closeBottom = new PanelButton(
-                isUkr ? "Повернутися до гри (Закрити)" : "Return to Game (Close)",
-                -1, btnX, curY, btnW, btnH, true, new Color(0.60f, 0.24f, 0.24f, 1.0f)
+        curY += pad;
+        int halfW = (panelW - pad) / 2;
+        boolean wild = EmpireStabilityManager.wildChaosMode;
+        PanelButton modeBtn = new PanelButton(
+                isUkr ? (wild ? "Хаос: УВІМК." : "Режим: Реалізм") : (wild ? "Chaos: ON" : "Mode: Realistic"),
+                -1, 0, curY, halfW, rowH, true,
+                wild ? CFG.COLOR_NEGATIVE_2 : CFG.COLOR_POSITIVE
         );
-        menuElements.add(closeBottom);
-        this.idCloseBtnBottom = menuElements.size() - 1;
-        curY += btnH + CFG.PADD * 3;
+        menuElements.add(modeBtn);
+        this.idModeToggleBtn = menuElements.size() - 1;
 
-        int totalHeight = Math.max(CFG.GAMEHEIGHT, curY);
-        MenuElemUI catchAll = new MenuElemUI() {
-            @Override
-            public void drawE(SpriteBatch oSB, int iTranslateX, int iTranslateY) {}
-            @Override
-            public void drawE(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive, boolean scrollableY) {}
-            @Override
-            public void actionElem(int iID) {}
-            @Override
-            public boolean getIsClickable() { return true; }
-        };
-        catchAll.typeOfMenuElemUI = MenuElemUI.TypeOfMenuElemUI.BUTTON_TRANSPARENT;
-        catchAll.setPosX(0);
-        catchAll.setPosY(0);
-        catchAll.setWidthE(CFG.GAMEWIDTH);
-        catchAll.setHeightE(totalHeight);
-        menuElements.add(catchAll);
+        PanelButton closeBtn = new PanelButton(
+                isUkr ? "Закрити (ESC)" : "Close (ESC)",
+                -1, halfW + pad, curY, panelW - halfW - pad, rowH, true,
+                new Color(0.65f, 0.22f, 0.22f, 1.0f)
+        );
+        menuElements.add(closeBtn);
+        this.idCloseBtn = menuElements.size() - 1;
+        curY += rowH;
 
-        this.initMenu(null, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT, menuElements, true, false, false);
+        this.initMenu(null, panelX, panelY, panelW, curY, menuElements, true, false, false);
+        ensureStabilityMapRenderer(pCiv);
+    }
+
+    private static String buildCausesSummary(
+            EmpireStabilityManager.EmpireStats stats,
+            EmpireStabilityManager.EmpireDiagnosis diag,
+            int taxPct,
+            int weariness,
+            boolean isUkr
+    ) {
+        List<String> parts = new ArrayList<String>();
+        if (diag.unassimilatedProvs > 0) {
+            parts.add((isUkr ? "Неасим. (" : "Unassim. (") + diag.unassimilatedProvs + ")");
+        }
+        if (diag.foreignCoreProvs > 0) {
+            parts.add((isUkr ? "Чужі ядра (" : "Foreign cores (") + diag.foreignCoreProvs + ")");
+        }
+        if (diag.diffReligionProvs > 0) {
+            parts.add((isUkr ? "Релігія (" : "Religion (") + diag.diffReligionProvs + ")");
+        }
+        if (diag.lowHappiProvs > 0 && parts.size() < 3) {
+            parts.add((isUkr ? "Низьке щастя (" : "Low hap. (") + diag.lowHappiProvs + ")");
+        }
+        if (weariness >= 20 && parts.size() < 3) {
+            parts.add((isUkr ? "Втома війни (" : "Weariness (") + weariness + ")");
+        }
+        if (taxPct >= 75 && parts.size() < 3) {
+            parts.add((isUkr ? "Податки " : "Taxes ") + taxPct + "%");
+        }
+        if (parts.isEmpty()) {
+            return isUkr ? "Настрої: У країні панує спокій" : "Mood: Country is calm";
+        }
+        StringBuilder sb = new StringBuilder(isUkr ? "Турбує: " : "Issues: ");
+        int lim = Math.min(3, parts.size());
+        for (int i = 0; i < lim; i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(parts.get(i));
+        }
+        return sb.toString();
     }
 
     private static void ensureStabilityMapRenderer(final int pCivID) {
@@ -519,13 +425,13 @@ public class Menu_InGame_EmpireStability extends Menu {
     private static String getDecisionTitle(int decID, boolean isUkr) {
         switch (decID) {
             case EmpireStabilityManager.DEC_TAX_RELIEF:
-                return isUkr ? "Податкова амністія" : "Tax Relief";
+                return isUkr ? "Податкові пільги" : "Tax Relief";
             case EmpireStabilityManager.DEC_INTEGRATION:
-                return isUkr ? "Кампанія інтеграції" : "Integration Campaign";
+                return isUkr ? "Інтеграція земель" : "Admin Integration";
             case EmpireStabilityManager.DEC_PACIFICATION:
-                return isUkr ? "Військове придушення" : "Military Pacification";
+                return isUkr ? "Військове вгамування" : "Garrison Pacification";
             case EmpireStabilityManager.DEC_CONCESSIONS:
-                return isUkr ? "Поступки меншинам" : "Minority Concessions";
+                return isUkr ? "Місцева автономія" : "Regional Autonomy";
             default:
                 return "";
         }
@@ -535,20 +441,20 @@ public class Menu_InGame_EmpireStability extends Menu {
         switch (decID) {
             case EmpireStabilityManager.DEC_TAX_RELIEF:
                 return isUkr
-                        ? "Знижує податковий тиск, +10% щастя по країні та -8% ризику бунтів."
-                        : "Lowers taxes, +10% happiness countrywide, -8% revolt risk.";
+                        ? "Знижує податки (-12%), зменшує втому від війни (-8), додає +9% щастя і -6% бунту."
+                        : "Cuts taxes (-12%), eases war weariness (-8), adds +9% happiness & -6% revolt risk.";
             case EmpireStabilityManager.DEC_INTEGRATION:
                 return isUkr
-                        ? "Укріплює 15 найнестабільніших провінцій: +6% стабільності, +7% щастя, -12% бунту."
-                        : "Stabilizes up to 15 troubled provinces: +6% stability, +7% happiness, -12% revolt risk.";
+                        ? "Укріплює до 12 провінцій (+8% стаб., -10% бунту). При 92%+ стабільності закріплює ваше ядро."
+                        : "Integrates up to 12 provinces (+8% stab, -10% revolt). Grants your core at 92%+ stability.";
             case EmpireStabilityManager.DEC_PACIFICATION:
                 return isUkr
-                        ? "Жорстке придушення в 12 провінціях: -25% ризику бунту, але -4% щастя."
-                        : "Crackdown in 12 provinces: -25% revolt risk, -4% happiness.";
+                        ? "Війська гасять заворушення в 10 провінціях (-24% бунту, 12 х. імунітету), але -7% щастя."
+                        : "Troops quell up to 10 provinces (-24% revolt, 12t immunity), at the cost of -7% happiness.";
             case EmpireStabilityManager.DEC_CONCESSIONS:
                 return isUkr
-                        ? "Автономія для 15 неінтегрованих земель: +14% щастя, -18% бунту та 20 ходів імунітету."
-                        : "Autonomy for 15 foreign provinces: +14% happiness, -18% revolt risk & 20-turn immunity.";
+                        ? "Автономія 12 чужим регіонам: +15% щастя, -18% бунту і 25 х. імунітету, але -3% місц. економіки."
+                        : "Autonomy for 12 regions: +15% happiness, -18% revolt & 25t immunity, but -3% local economy.";
             default:
                 return "";
         }
@@ -556,24 +462,12 @@ public class Menu_InGame_EmpireStability extends Menu {
 
     @Override
     public void actionEL(int iID) {
-        if (iID == this.idCloseBtnTop || iID == this.idCloseBtnBottom) {
+        if (iID == this.idCloseBtn) {
             close();
-            return;
-        }
-        if (iID == this.idMapModeBtn) {
-            stabilityMapMode = !stabilityMapMode;
-            CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
-            this.rebuild();
             return;
         }
         if (iID == this.idModeToggleBtn) {
             EmpireStabilityManager.toggleWildChaosMode();
-            this.rebuild();
-            return;
-        }
-        if (iID == this.idFilterBtn) {
-            showOnlyTroubled = !showOnlyTroubled;
-            CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
             this.rebuild();
             return;
         }
@@ -592,20 +486,6 @@ public class Menu_InGame_EmpireStability extends Menu {
                 return;
             }
         }
-        for (int i = 0; i < this.lProvBtnIDs.size(); i++) {
-            if (this.lProvBtnIDs.get(i).intValue() == iID) {
-                int pID = this.lProvIDs.get(i);
-                stabilityMapMode = true;
-                this.rebuild();
-                try {
-                    CFG.core.setActiveProvID(pID);
-                    CFG.map.getMpC().centerToProvID(pID);
-                    CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
-                } catch (Exception ignored) {
-                }
-                return;
-            }
-        }
     }
 
     @Override
@@ -617,8 +497,6 @@ public class Menu_InGame_EmpireStability extends Menu {
     public void actionCloseMenu() {
         close();
     }
-
-    private int lastHoveredProvID = -999;
 
     @Override
     public void draw(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean sliderMenuIsActive) {
@@ -646,49 +524,37 @@ public class Menu_InGame_EmpireStability extends Menu {
                                 int rv = Math.round(hp.getRevRisk() * 100.0f);
                                 String info = EmpireStabilityManager.getProvinceUnrestInfo(cachedCivID, hov, isUkr);
                                 this.getMenuElem(this.idHoverInfoBtn).setTextE(
-                                        hp.getName()
-                                        + " | " + (isUkr ? "Стаб: " : "Stab: ") + st + "%"
-                                        + " | " + (isUkr ? "Щастя: " : "Hap: ") + ha + "%"
-                                        + " | " + (isUkr ? "Бунт: " : "Rev: ") + rv + "%"
-                                        + " | " + info
+                                        hp.getName() + ": " + st + "% | " + ha + "% | " + rv + "% (" + info + ")"
                                 );
                             } else {
                                 this.getMenuElem(this.idHoverInfoBtn).setTextE(
-                                        isUkr ? "Інша держава (наведіть на вашу провінцію)" : "Foreign territory (hover your province)"
+                                        isUkr ? "Інша держава (наведіть на свою)" : "Foreign territory (hover yours)"
                                 );
                             }
                         } else {
                             this.getMenuElem(this.idHoverInfoBtn).setTextE(
-                                    isUkr ? "Наведіть курсор на вашу провінцію на карті" : "Hover over your province on the map"
+                                    isUkr ? "Наведіть курсор на свою провінцію" : "Hover your province on the map"
                             );
                         }
                     }
                 } catch (Throwable ignored) {
                 }
             }
-        } else {
-            try {
-                if (this.getMenuElemsSize() > 0) {
-                    MenuElemUI last = this.getMenuElem(this.getMenuElemsSize() - 1);
-                    if (last != null && last.typeOfMenuElemUI == MenuElemUI.TypeOfMenuElemUI.BUTTON_TRANSPARENT) {
-                        last.setPosY(-this.getMenuPosY());
-                        last.setHeightE(CFG.GAMEHEIGHT);
-                    }
-                }
-            } catch (Exception ignored) {
-            }
-            oSB.setColor(new Color(0.04f, 0.06f, 0.09f, 0.94f));
-            IMGManager.getIMG(Images.pix255).draw(oSB, 0, 0, CFG.GAMEWIDTH, CFG.GAMEHEIGHT);
-            oSB.setColor(Color.WHITE);
         }
+
+        // Темна напівпрозора підкладка лише під бічною панеллю
+        oSB.setColor(new Color(0.05f, 0.07f, 0.11f, 0.90f));
+        IMGManager.getIMG(Images.pix255).draw(oSB, this.getPosX() - CFG.PADD, this.getPosY() - CFG.PADD, this.getWidthM() + CFG.PADD * 2, this.getHeightM() + CFG.PADD * 2);
+        oSB.setColor(new Color(CFG.COLOR_FLAG_FRAME.r, CFG.COLOR_FLAG_FRAME.g, CFG.COLOR_FLAG_FRAME.b, 0.65f));
+        IMGManager.getIMG(Images.pix255).draw(oSB, this.getPosX() - CFG.PADD, this.getPosY() - CFG.PADD, this.getWidthM() + CFG.PADD * 2, 1);
+        IMGManager.getIMG(Images.pix255).draw(oSB, this.getPosX() - CFG.PADD, this.getPosY() + this.getHeightM() + CFG.PADD - 1, this.getWidthM() + CFG.PADD * 2, 1);
+        IMGManager.getIMG(Images.pix255).draw(oSB, this.getPosX() - CFG.PADD, this.getPosY() - CFG.PADD, 1, this.getHeightM() + CFG.PADD * 2);
+        IMGManager.getIMG(Images.pix255).draw(oSB, this.getPosX() + this.getWidthM() + CFG.PADD - 1, this.getPosY() - CFG.PADD, 1, this.getHeightM() + CFG.PADD * 2);
+        oSB.setColor(Color.WHITE);
 
         super.draw(oSB, iTranslateX, iTranslateY, sliderMenuIsActive);
     }
 
-    /**
-     * Кнопка з чіткою темною плашкою, рамкою та кольоровим акцентом зліва,
-     * щоб текст ніколи не зливався з прозорим фоном.
-     */
     private static class PanelButton extends Button_Classic {
         private final Color accentColor;
 
@@ -704,7 +570,6 @@ public class Menu_InGame_EmpireStability extends Menu {
             int w = this.getWidthE();
             int h = this.getHeightE();
 
-            // Темна підкладка картки
             if (isActive && this.getIsClickable()) {
                 oSB.setColor(new Color(0.16f, 0.21f, 0.30f, 0.96f));
             } else {
@@ -712,14 +577,12 @@ public class Menu_InGame_EmpireStability extends Menu {
             }
             IMGManager.getIMG(Images.pix255).draw(oSB, x, y, w, h);
 
-            // Тонка рамка
             oSB.setColor(new Color(0.28f, 0.34f, 0.44f, 0.85f));
             IMGManager.getIMG(Images.pix255).draw(oSB, x, y, w, 1);
             IMGManager.getIMG(Images.pix255).draw(oSB, x, y + h - 1, w, 1);
             IMGManager.getIMG(Images.pix255).draw(oSB, x, y, 1, h);
             IMGManager.getIMG(Images.pix255).draw(oSB, x + w - 1, y, 1, h);
 
-            // Кольорова смужка-індикатор зліва
             oSB.setColor(this.accentColor);
             IMGManager.getIMG(Images.pix255).draw(oSB, x, y, 5, h);
             oSB.setColor(Color.WHITE);
@@ -727,9 +590,6 @@ public class Menu_InGame_EmpireStability extends Menu {
     }
 
     private static class TouchPosHelper {
-        static int getMouseX() {
-            return Gdx.input.getX();
-        }
         static int getMouseY() {
             return Gdx.input.getY();
         }

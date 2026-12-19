@@ -158,15 +158,18 @@ public class AIGoalManager {
             boolean isVassal = (CFG.core.getCiv(civID).getPuppetOfCiv() != civID);
             EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(civID);
 
-            boolean internalUnrest = (stats.highUnrestProvs >= Math.max(3, numProvs / 6) || stats.avgHappiPct < 60);
-            if (isVassal || stats.isOverextended || internalUnrest) {
+            boolean internalUnrest = (stats.highUnrestProvs >= Math.max(4, numProvs / 5) || stats.avgHappiPct < 52);
+            boolean severeOverextension = (stats.govLoad > (int)(stats.capacity * 1.25f));
+            if (isVassal || severeOverextension || internalUnrest) {
                 goal.goalType = GoalType.DEVELOP_ECONOMY;
                 civGoals.put(civID, goal);
                 return goal;
             }
 
-            // 1. Перевірка формованої цивілізації (тільки якщо держава достатньо сильна, >= 4 пров., і має запас ліміту)
-            if (numProvs >= 4 && stats.govLoad < (int)(stats.capacity * 0.92f) && CFG.core.getCiv(civID).getTagsCanFormCSize() > 0 && goal.personality != Personality.DEVELOPER) {
+            // 1. Перевірка формованої цивілізації (якщо вже має активну мрію формування — тримаємо її, доки вона досяжна)
+            boolean keepExistingFormable = (prev != null && prev.goalType == GoalType.FORM_CIVILIZATION
+                    && !prev.formTargetTag.isEmpty() && CFG.doesNotExists_FormableCiv(prev.formTargetTag));
+            if (numProvs >= 3 && stats.govLoad < (int)(stats.capacity * 1.05f) && CFG.core.getCiv(civID).getTagsCanFormCSize() > 0) {
                 synchronized (FORMABLE_DATA_LOCK) {
                     FormableCivs_GameData prevData = CFG.formableCivs_GameData;
                     try {
@@ -215,8 +218,11 @@ public class AIGoalManager {
                             }
                             if (totalReq > 0 && !missing.isEmpty()) {
                                 float ratio = (float)owned / (float)totalReq;
-                                if (ratio >= 0.25f && ratio > bestRatio) {
-                                    bestRatio = ratio;
+                                boolean wasTarget = keepExistingFormable && tag.equals(prev.formTargetTag);
+                                boolean allowedByPers = (goal.personality != Personality.DEVELOPER) || ratio >= 0.45f || wasTarget;
+                                float minRatio = wasTarget ? 0.18f : 0.20f;
+                                if (allowedByPers && ratio >= minRatio && (ratio > bestRatio || wasTarget)) {
+                                    bestRatio = wasTarget ? Math.max(ratio, 0.99f) : ratio;
                                     bestTag = tag;
                                     bestMissing = missing;
                                 }
@@ -224,16 +230,18 @@ public class AIGoalManager {
                         }
 
                         if (bestTag != null && bestMissing != null) {
-                            // Перевіряємо, чи має держава реальні сили проти хоча б одного власника потрібних земель
+                            // Перевіряємо, чи має держава реальні шанси проти хоча б одного власника потрібних земель
                             long myPower = getTotalBlocPower(civID);
-                            boolean anyRealisticTarget = false;
-                            for (int pID : bestMissing) {
-                                if (pID >= 0 && CFG.core.getProv(pID) != null) {
-                                    int o = CFG.core.getProv(pID).getCivId();
-                                    if (o > 0 && o != civID && o < CFG.core.getCivsSize()) {
-                                        if (getTotalBlocPower(o) <= (long)(myPower * 1.15)) {
-                                            anyRealisticTarget = true;
-                                            break;
+                            boolean anyRealisticTarget = (bestRatio >= 0.55f);
+                            if (!anyRealisticTarget) {
+                                for (int pID : bestMissing) {
+                                    if (pID >= 0 && CFG.core.getProv(pID) != null) {
+                                        int o = CFG.core.getProv(pID).getCivId();
+                                        if (o > 0 && o != civID && o < CFG.core.getCivsSize()) {
+                                            if (getTotalBlocPower(o) <= (long)(myPower * 1.50)) {
+                                                anyRealisticTarget = true;
+                                                break;
+                                            }
                                         }
                                     }
                                 }
@@ -390,7 +398,7 @@ public class AIGoalManager {
                             Integer bUntil = warBackoffUntil.get(civID + "_" + o);
                             if (bUntil != null && GameCalendar.TURNID < bUntil) continue;
                             if (CFG.core.getCivTruce(civID, o) > 0) continue;
-                            if ((double)getTotalBlocPower(o) <= (double)myPower * 1.15) {
+                            if ((double)getTotalBlocPower(o) <= (double)myPower * 1.35) {
                                 targetOwner = o;
                                 break;
                             } else if (tooStrongOwner < 0) {
@@ -424,10 +432,17 @@ public class AIGoalManager {
 
                 // Інакше готуємося до силового повернення земель: спершу реально оцінюємо сили обох блоків (з васалами та союзниками!)
                 long theirPower = getTotalBlocPower(targetOwner);
-                if ((double)theirPower > (double)myPower * 1.15) {
-                    // Ціль занадто сильна (разом із васалами й альянсом) — ШІ не лізе в самогубну війну
-                    goal.goalType = (goal.personality == Personality.ALLIANCE_BUILDER) ? GoalType.BUILD_ALLIANCE : GoalType.DEVELOP_ECONOMY;
-                    goal.targetProvIDs.clear();
+                if ((double)theirPower > (double)myPower * 1.35) {
+                    // Ціль поки занадто сильна: для FORM_CIVILIZATION не кидаємо мрію, а нарощуємо економіку; для дрібних претензій — змінюємо мету
+                    if (goal.goalType == GoalType.FORM_CIVILIZATION) {
+                        int capProv = CFG.core.getCiv(civID).getCapitalProvID();
+                        if (capProv >= 0 && CFG.core.getProv(capProv) != null && CFG.core.getCiv(civID).getGold() > 350L) {
+                            GameManager.invest(capProv, civID, (int)Math.min(1000L, CFG.core.getCiv(civID).getGold() / 3L));
+                        }
+                    } else {
+                        goal.goalType = (goal.personality == Personality.ALLIANCE_BUILDER) ? GoalType.BUILD_ALLIANCE : GoalType.DEVELOP_ECONOMY;
+                        goal.targetProvIDs.clear();
+                    }
                     return;
                 }
 
@@ -442,8 +457,9 @@ public class AIGoalManager {
                 }
 
                 if (rel > -25.0f) {
-                    float drop = wild ? 8.0f : (8.0f * Math.min(1.0f, GameCalendar.AI_AGGRESSIVENESS));
-                    if (wild || CFG.oR.nextInt(100) < 30) {
+                    float drop = wild ? 8.0f : (8.0f * Math.max(0.25f, Math.min(1.0f, GameCalendar.AI_AGGRESSIVENESS)));
+                    int chance = (goal.goalType == GoalType.FORM_CIVILIZATION) ? 55 : 35;
+                    if (wild || CFG.oR.nextInt(100) < chance) {
                         CFG.core.getCiv(civID).setRelationD(targetOwner, Math.max(-100.0f, rel - drop));
                         CFG.core.getCiv(targetOwner).setRelationD(civID, Math.max(-100.0f, CFG.core.getCiv(targetOwner).getRelationD(civID) - drop));
                     }

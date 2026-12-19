@@ -1144,31 +1144,115 @@ public class EmpireStabilityManager {
         }
     }
 
+    public static class EmpireDiagnosis {
+        public int calmProvs = 0;
+        public int tenseProvs = 0;
+        public int revoltProvs = 0;
+        public int unassimilatedProvs = 0;
+        public int foreignCoreProvs = 0;
+        public int diffReligionProvs = 0;
+        public int lowHappiProvs = 0;
+    }
+
+    public static EmpireDiagnosis getDiagnosis(int civID) {
+        EmpireDiagnosis d = new EmpireDiagnosis();
+        try {
+            if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
+                return d;
+            }
+            int lordRel = CFG.core.getCiv(civID).getReligionID();
+            int n = CFG.core.getCiv(civID).getNumOfProvs();
+            for (int i = 0; i < n; i++) {
+                int pID = CFG.core.getCiv(civID).getProvID(i);
+                if (pID < 0 || CFG.core.getProv(pID) == null) continue;
+                if (CFG.core.getProv(pID).getSeaProv() || CFG.core.getProv(pID).getWastelandLvl() >= 0 || CFG.core.getProv(pID).isOccupied()) continue;
+                float stab = CFG.core.getProv(pID).getProviStability();
+                float happi = CFG.core.getProv(pID).getHappi();
+                float rev = CFG.core.getProv(pID).getRevRisk();
+                if (rev >= 0.40f || stab < 0.60f) {
+                    d.revoltProvs++;
+                } else if (stab < 0.90f || rev >= 0.15f || happi < 0.65f) {
+                    d.tenseProvs++;
+                } else {
+                    d.calmProvs++;
+                }
+                if (stab < 0.90f) d.unassimilatedProvs++;
+                if (hasForeignCore(civID, pID)) d.foreignCoreProvs++;
+                int natsSize = CFG.core.getProv(pID).getPop().getNatsSize();
+                int biggestForeignCiv = -1;
+                int biggestForeignPop = 0;
+                for (int k = 0; k < natsSize; k++) {
+                    int nCiv = CFG.core.getProv(pID).getPop().getCivID(k);
+                    if (nCiv > 0 && nCiv != civID && nCiv < CFG.core.getCivsSize() && CFG.core.getCiv(nCiv) != null) {
+                        int nPop = CFG.core.getProv(pID).getPop().getPopulationID(k);
+                        if (nPop > biggestForeignPop) {
+                            biggestForeignPop = nPop;
+                            biggestForeignCiv = nCiv;
+                        }
+                    }
+                }
+                if (biggestForeignCiv > 0 && CFG.core.getCiv(biggestForeignCiv).getReligionID() != lordRel) {
+                    d.diffReligionProvs++;
+                }
+                if (happi < 0.65f) d.lowHappiProvs++;
+            }
+        } catch (Exception ignored) {
+        }
+        return d;
+    }
+
     public static int getDecisionGoldCost(int civID, int decID) {
-        int numProvs = (CFG.core != null && civID > 0 && civID < CFG.core.getCivsSize() && CFG.core.getCiv(civID) != null)
-                ? Math.max(1, CFG.core.getCiv(civID).getNumOfProvs()) : 10;
+        if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
+            return 350;
+        }
+        int numProvs = Math.max(1, CFG.core.getCiv(civID).getNumOfProvs());
+        long eco = Math.max(0L, CFG.core.getCiv(civID).countEco_WithoutOccupied());
+        EmpireDiagnosis diag = getDiagnosis(civID);
+        int troubled = diag.tenseProvs + diag.revoltProvs;
         switch (decID) {
             case DEC_TAX_RELIEF:
-                return Math.max(400, Math.min(4500, numProvs * 18));
+                return Math.max(250, Math.min(9000, (int)(eco * 0.012 + troubled * 35)));
             case DEC_INTEGRATION:
-                return Math.max(600, Math.min(6000, numProvs * 25));
+                return Math.max(350, Math.min(11000, (int)(eco * 0.015 + diag.unassimilatedProvs * 55)));
             case DEC_PACIFICATION:
-                return Math.max(500, Math.min(4000, numProvs * 15));
+                return Math.max(250, Math.min(7000, troubled * 30 + numProvs * 10));
             case DEC_CONCESSIONS:
-                return Math.max(450, Math.min(5000, numProvs * 20));
+                return Math.max(250, Math.min(8000, (diag.foreignCoreProvs + diag.revoltProvs) * 45 + numProvs * 12));
             default:
-                return 500;
+                return 400;
         }
     }
 
     public static int getDecisionDiploCost(int decID) {
         switch (decID) {
-            case DEC_TAX_RELIEF: return 2;
-            case DEC_INTEGRATION: return 2;
-            case DEC_PACIFICATION: return 1;
-            case DEC_CONCESSIONS: return 3;
-            default: return 2;
+            case DEC_TAX_RELIEF: return 15;
+            case DEC_INTEGRATION: return 25;
+            case DEC_PACIFICATION: return 10;
+            case DEC_CONCESSIONS: return 30;
+            default: return 15;
         }
+    }
+
+    public static int getDecisionMoveCost(int decID) {
+        switch (decID) {
+            case DEC_TAX_RELIEF: return 10;
+            case DEC_INTEGRATION: return 10;
+            case DEC_PACIFICATION: return 20;
+            case DEC_CONCESSIONS: return 0;
+            default: return 0;
+        }
+    }
+
+    public static boolean canExecuteDecision(int civID, int decID) {
+        if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
+            return false;
+        }
+        if (getDecisionCooldownLeft(civID, decID) > 0) return false;
+        if (CFG.core.getCiv(civID).getGold() < getDecisionGoldCost(civID, decID)) return false;
+        if (CFG.core.getCiv(civID).getDiploPoints() < getDecisionDiploCost(decID)) return false;
+        if (CFG.core.getCiv(civID).getMovemPoints() < getDecisionMoveCost(decID)) return false;
+        if (decID == DEC_PACIFICATION && CFG.core.getCiv(civID).getNumberOfUnits() < 800) return false;
+        return true;
     }
 
     public static int getDecisionCooldownLeft(int civID, int decID) {
@@ -1182,15 +1266,18 @@ public class EmpireStabilityManager {
             if (CFG.core == null || civID <= 0 || civID >= CFG.core.getCivsSize() || CFG.core.getCiv(civID) == null) {
                 return false;
             }
-            if (getDecisionCooldownLeft(civID, decID) > 0) return false;
-            int goldCost = getDecisionGoldCost(civID, decID);
-            int diploCost = getDecisionDiploCost(decID);
-            if (CFG.core.getCiv(civID).getGold() < goldCost || CFG.core.getCiv(civID).getDiploPoints() < diploCost) {
+            if (!canExecuteDecision(civID, decID)) {
                 return false;
             }
+            int goldCost = getDecisionGoldCost(civID, decID);
+            int diploCost = getDecisionDiploCost(decID);
+            int moveCost = getDecisionMoveCost(decID);
 
             CFG.core.getCiv(civID).setGold(CFG.core.getCiv(civID).getGold() - goldCost);
             CFG.core.getCiv(civID).setDiploPoints(Math.max(0, CFG.core.getCiv(civID).getDiploPoints() - diploCost));
+            if (moveCost > 0) {
+                CFG.core.getCiv(civID).setMovementPoints(Math.max(0, CFG.core.getCiv(civID).getMovemPoints() - moveCost));
+            }
 
             int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
             int cd = 15;
@@ -1212,52 +1299,63 @@ public class EmpireStabilityManager {
             });
 
             if (decID == DEC_TAX_RELIEF) {
-                cd = 15;
+                cd = 14;
                 float tax = CFG.core.getCiv(civID).getTaxationLvl();
-                if (tax > 0.25f) {
-                    CFG.core.getCiv(civID).setTaxationLvl(Math.max(0.20f, tax - 0.15f));
+                if (tax > 0.22f) {
+                    CFG.core.getCiv(civID).setTaxationLvl(Math.max(0.20f, tax - 0.12f));
+                }
+                int curW = getWarWeariness(civID);
+                if (curW > 0) {
+                    warWeariness.put(civID, Math.max(0, curW - 8));
                 }
                 for (Integer pID : provs) {
                     float h = CFG.core.getProv(pID).getHappi();
                     float r = CFG.core.getProv(pID).getRevRisk();
-                    if (h < 0.85f) CFG.core.getProv(pID).setHappi(Math.min(1.0f, h + 0.10f));
-                    if (r > 0.0f) CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, r - 0.08f));
+                    if (h < 0.88f) CFG.core.getProv(pID).setHappi(Math.min(1.0f, h + 0.09f));
+                    if (r > 0.0f) CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, r - 0.06f));
                 }
             } else if (decID == DEC_INTEGRATION) {
-                cd = 20;
-                int limit = Math.min(15, provs.size());
-                for (int i = 0; i < limit; i++) {
-                    int pID = provs.get(i);
-                    float st = CFG.core.getProv(pID).getProviStability();
-                    float h = CFG.core.getProv(pID).getHappi();
-                    float r = CFG.core.getProv(pID).getRevRisk();
-                    CFG.core.getProv(pID).setProvinceStability(Math.min(1.0f, st + 0.06f));
-                    CFG.core.getProv(pID).setHappi(Math.min(1.0f, h + 0.07f));
-                    CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, r - 0.12f));
-                }
-            } else if (decID == DEC_PACIFICATION) {
-                cd = 12;
+                cd = 18;
                 int limit = Math.min(12, provs.size());
                 for (int i = 0; i < limit; i++) {
                     int pID = provs.get(i);
+                    float st = CFG.core.getProv(pID).getProviStability();
+                    float r = CFG.core.getProv(pID).getRevRisk();
+                    float newStab = Math.min(1.0f, st + 0.08f);
+                    CFG.core.getProv(pID).setProvinceStability(newStab);
+                    CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, r - 0.10f));
+                    if (newStab >= 0.92f && CFG.core.getProv(pID).getCores() != null && !CFG.core.getProv(pID).getCores().getHaveACore(civID)) {
+                        CFG.core.getProv(pID).getCores().addNewCore(civID, GameCalendar.TURNID);
+                    }
+                }
+            } else if (decID == DEC_PACIFICATION) {
+                cd = 10;
+                int limit = Math.min(10, provs.size());
+                for (int i = 0; i < limit; i++) {
+                    int pID = provs.get(i);
                     float h = CFG.core.getProv(pID).getHappi();
                     float r = CFG.core.getProv(pID).getRevRisk();
-                    CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, r - 0.25f));
-                    CFG.core.getProv(pID).setHappi(Math.max(0.20f, h - 0.04f));
+                    CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, r - 0.24f));
+                    CFG.core.getProv(pID).setHappi(Math.max(0.20f, h - 0.07f));
+                    provRebellionImmunityUntil.put(pID, GameCalendar.TURNID + 12);
                 }
             } else if (decID == DEC_CONCESSIONS) {
                 cd = 25;
                 int count = 0;
                 for (Integer pID : provs) {
-                    if (count >= 15) break;
+                    if (count >= 12) break;
                     boolean fCore = hasForeignCore(civID, pID);
                     boolean hasCore = (CFG.core.getProv(pID).getCores() != null && CFG.core.getProv(pID).getCores().getHaveACore(civID));
                     if (fCore || !hasCore || CFG.core.getProv(pID).getRevRisk() > 0.05f) {
                         float h = CFG.core.getProv(pID).getHappi();
                         float r = CFG.core.getProv(pID).getRevRisk();
-                        CFG.core.getProv(pID).setHappi(Math.min(1.0f, h + 0.14f));
+                        int curEco = CFG.core.getProv(pID).getEco();
+                        CFG.core.getProv(pID).setHappi(Math.min(1.0f, h + 0.15f));
                         CFG.core.getProv(pID).setRevRisk(Math.max(0.0f, r - 0.18f));
-                        provRebellionImmunityUntil.put(pID, GameCalendar.TURNID + 20);
+                        if (curEco > 20) {
+                            CFG.core.getProv(pID).setEco(Math.max(20, (int)Math.round(curEco * 0.97)));
+                        }
+                        provRebellionImmunityUntil.put(pID, GameCalendar.TURNID + 25);
                         count++;
                     }
                 }

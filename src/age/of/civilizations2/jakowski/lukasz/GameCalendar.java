@@ -144,6 +144,10 @@ public class GameCalendar {
                             age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.AutoDevelopManager.filterPlayerMessages();
                         } catch (Exception ignored) {
                         }
+                        try {
+                            age.of.civilizations2.jakowski.lukasz.Menus.Empire.Menu_InGame_EmpireStability.refreshIfOpen();
+                        } catch (Exception ignored) {
+                        }
                     }
                 });
             } else {
