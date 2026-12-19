@@ -211,6 +211,7 @@ public class EmpireStabilityManager {
                     startingBaselineCap.clear();
                     startingBaselineDynCap.clear();
                     formableBonusCap.clear();
+                    formBonusLoaded = false;
                     provRebellionImmunityUntil.clear();
                     lastKnownProvOwner.clear();
                     warWeariness.clear();
@@ -283,6 +284,7 @@ public class EmpireStabilityManager {
     private static int computeDynamicCapacity(int civID) {
         int numProvs = CFG.core.getCiv(civID).getNumOfProvs();
         long coreEco = 0L;
+        int stableCoreProvs = 0;
         long totalEco = Math.max(0L, CFG.core.getCiv(civID).countEco_WithoutOccupied());
         for (int i = 0; i < numProvs; i++) {
             int pID = CFG.core.getCiv(civID).getProvID(i);
@@ -294,6 +296,7 @@ public class EmpireStabilityManager {
             float stab = CFG.core.getProv(pID).getProviStability();
             if (hasCore && stab >= 0.85f) {
                 coreEco += Math.max(0, CFG.core.getProv(pID).getEco());
+                stableCoreProvs++;
             }
         }
         long effectiveEco = (coreEco > 0L) ? coreEco : (totalEco / 2L);
@@ -302,13 +305,15 @@ public class EmpireStabilityManager {
         float tech = Math.max(0.0f, CFG.core.getCiv(civID).getTechLevel());
         float dev = Math.max(0.0f, CFG.core.getCiv(civID).fAverageDevelopment);
 
-        double rawEcoCap = Math.sqrt((double)Math.max(1L, effectiveEco)) * 0.25;
-        float adminEff = 0.70f + tech * 0.65f + dev * 0.55f;
+        // Відчутний ріст від економіки, розвитку, технологій та інтегрованих ядер
+        double rawEcoCap = Math.sqrt((double)Math.max(1L, effectiveEco)) * 0.42;
+        float adminEff = 0.75f + tech * 0.85f + dev * 0.80f;
 
         double ecoPerPop = (double)totalEco / (double)pop;
-        float prosperityMult = Math.max(0.95f, Math.min(1.15f, 0.95f + (float)ecoPerPop * 0.6f));
+        float prosperityMult = Math.max(0.95f, Math.min(1.22f, 0.95f + (float)ecoPerPop * 0.75f));
 
-        return Math.max(3, (int)Math.round(rawEcoCap * adminEff * prosperityMult));
+        int coreAdminBonus = (int)Math.round(stableCoreProvs * 0.25);
+        return Math.max(3, (int)Math.round(rawEcoCap * adminEff * prosperityMult) + coreAdminBonus);
     }
 
     /**
