@@ -38,9 +38,12 @@ fi
 
 echo "Використовуємо компилятор: $JAVAC_BIN"
 
-# Переконуємось, що є недоторканний бекап оригінального game.jar
+# Переконуємось, що є актуальний бекап оригінального game.jar (і оновлюємо його, якщо Steam оновив game.jar)
 if [ ! -f "$GAME_ROOT/game.jar.original" ]; then
     echo "Створюємо безпечну копію game.jar.original..."
+    cp -p "$GAME_ROOT/game.jar" "$GAME_ROOT/game.jar.original"
+elif [ -f "$GAME_ROOT/game.jar" ] && ! "$JAR_BIN" -tf "$GAME_ROOT/game.jar" | grep -q "EmpireStabilityManager.class"; then
+    echo "Виявлено оновлений ванільний game.jar — оновлюємо game.jar.original..."
     cp -p "$GAME_ROOT/game.jar" "$GAME_ROOT/game.jar.original"
 fi
 
