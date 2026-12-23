@@ -25,3 +25,7 @@ Thumbs.db
 
 # Local config
 *.cfg
+
+# Teamwork agent scratch
+.agents/
+tests/e2e/

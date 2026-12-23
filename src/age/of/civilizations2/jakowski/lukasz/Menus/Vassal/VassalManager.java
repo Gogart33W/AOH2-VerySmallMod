@@ -60,7 +60,7 @@ public class VassalManager {
     private static boolean timersLoaded = false;
     private static int lastTimerTurnSeen = -1;
 
-    private static void saveVassalTimers() {
+    public static void saveVassalTimers() {
         try {
             java.io.FileWriter w = new java.io.FileWriter("vassal_timers.cfg");
             for (Map.Entry<Integer, Integer> e : knownLords.entrySet()) {
@@ -341,8 +341,10 @@ public class VassalManager {
      */
     public static void syncVassalWithLord(int lordCivID, final int vassalCivID) {
         try {
+            if (CFG.core == null) return;
             if (lordCivID <= 0 || vassalCivID <= 0 || lordCivID == vassalCivID) return;
             if (lordCivID >= CFG.core.getCivsSize() || vassalCivID >= CFG.core.getCivsSize()) return;
+            if (CFG.core.getCiv(lordCivID) == null || CFG.core.getCiv(vassalCivID) == null) return;
             if (CFG.core.getCiv(lordCivID).getNumOfProvs() <= 0 || CFG.core.getCiv(vassalCivID).getNumOfProvs() <= 0) return;
 
             // 1. Синхронізація релігії
@@ -352,44 +354,52 @@ public class VassalManager {
             }
 
             // 2. Синхронізація державного устрою (ідеології)
-            int lordIdeology = CFG.core.getCiv(lordCivID).getIdeology();
-            String desiredExtraTag = CFG.ideologiesMgr.getIdeologyID(lordIdeology).getExtraTag();
-            String currentTag = CFG.core.getCiv(vassalCivID).getCivTag();
-            boolean tagMatches = desiredExtraTag.isEmpty() 
-                    ? !currentTag.contains("_") 
-                    : currentTag.endsWith(desiredExtraTag);
+            if (CFG.ideologiesMgr != null && CFG.oAI != null) {
+                int lordIdeology = CFG.core.getCiv(lordCivID).getIdeology();
+                String desiredExtraTag = CFG.ideologiesMgr.getIdeologyID(lordIdeology).getExtraTag();
+                String currentTag = CFG.core.getCiv(vassalCivID).getCivTag();
+                if (currentTag != null) {
+                    boolean tagMatches = desiredExtraTag.isEmpty()
+                            ? !currentTag.contains("_")
+                            : currentTag.endsWith(desiredExtraTag);
 
-            if (!currentTag.contains(";") && (CFG.core.getCiv(vassalCivID).getIdeology() != lordIdeology || !tagMatches)) {
-                String realTag = CFG.ideologiesMgr.getRealTag(currentTag);
-                String targetTag = realTag + desiredExtraTag;
+                    if (!currentTag.contains(";") && (CFG.core.getCiv(vassalCivID).getIdeology() != lordIdeology || !tagMatches)) {
+                        String realTag = CFG.ideologiesMgr.getRealTag(currentTag);
+                        String targetTag = realTag + desiredExtraTag;
 
-                // Встановлюємо ідеологію безпосередньо в об'єкт цивілізації
-                CFG.core.getCiv(vassalCivID).setIdeology(lordIdeology);
+                        // Встановлюємо ідеологію безпосередньо в об'єкт цивілізації
+                        CFG.core.getCiv(vassalCivID).setIdeology(lordIdeology);
 
-                // Оновлюємо тег цивілізації
-                if (!currentTag.equals(targetTag)) {
-                    CFG.core.getCiv(vassalCivID).setCivTag(targetTag);
-                    // Перезавантажуємо прапор виключно на головному OpenGL потоці LibGDX
-                    if (Gdx.app != null) {
-                        try {
-                            Gdx.app.postRunnable(new Runnable() {
-                                @Override
-                                public void run() {
-                                    try {
-                                        if (vassalCivID > 0 && vassalCivID < CFG.core.getCivsSize()) {
-                                            CFG.core.getCiv(vassalCivID).loadFlag();
+                        // Оновлюємо тег цивілізації
+                        if (!currentTag.equals(targetTag)) {
+                            if (CFG.lang != null) {
+                                CFG.core.getCiv(vassalCivID).setCivTag(targetTag);
+                            } else if (CFG.core.getCiv(vassalCivID).civGD != null) {
+                                CFG.core.getCiv(vassalCivID).civGD.sCivTag = targetTag;
+                            }
+                            // Перезавантажуємо прапор виключно на головному OpenGL потоці LibGDX
+                            if (Gdx.app != null) {
+                                try {
+                                    Gdx.app.postRunnable(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            try {
+                                                if (CFG.core != null && vassalCivID > 0 && vassalCivID < CFG.core.getCivsSize()) {
+                                                    CFG.core.getCiv(vassalCivID).loadFlag();
+                                                }
+                                            } catch (Exception ignored) {
+                                            }
                                         }
-                                    } catch (Exception ignored) {
-                                    }
+                                    });
+                                } catch (Exception ignored) {
                                 }
-                            });
-                        } catch (Exception ignored) {
+                            }
                         }
+
+                        // Гарантуємо, що id ідеології встановлено вірно
+                        CFG.core.getCiv(vassalCivID).setIdeology(lordIdeology);
                     }
                 }
-
-                // Гарантуємо, що id ідеології встановлено вірно
-                CFG.core.getCiv(vassalCivID).setIdeology(lordIdeology);
             }
 
             // 3. Синхронізація альянсу
@@ -503,11 +513,13 @@ public class VassalManager {
         vassalStartTurn.remove(vassalCivID);
         vassalStartYear.remove(vassalCivID);
         try {
-            int vassalAlliance = CFG.core.getCiv(vassalCivID).getAlliance();
-            if (vassalAlliance > 0 && vassalAlliance < CFG.core.getAlliancesSize()) {
-                CFG.core.getAlliance(vassalAlliance).removeCivilization(vassalCivID);
+            if (CFG.core != null && vassalCivID > 0 && vassalCivID < CFG.core.getCivsSize() && CFG.core.getCiv(vassalCivID) != null) {
+                int vassalAlliance = CFG.core.getCiv(vassalCivID).getAlliance();
+                if (vassalAlliance > 0 && vassalAlliance < CFG.core.getAlliancesSize() && CFG.core.getAlliance(vassalAlliance) != null) {
+                    CFG.core.getAlliance(vassalAlliance).removeCivilization(vassalCivID);
+                }
+                CFG.core.getCiv(vassalCivID).setAlliance(0);
             }
-            CFG.core.getCiv(vassalCivID).setAlliance(0);
         } catch (Exception ignored) {
         }
     }

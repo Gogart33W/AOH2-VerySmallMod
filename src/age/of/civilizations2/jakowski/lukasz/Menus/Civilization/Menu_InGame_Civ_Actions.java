@@ -474,6 +474,44 @@ extends Menu {
                 }
             });
             nPosY += tempElemH;
+
+            if (!CFG.SPECTATOR_MODE) {
+                String vassalTitle = isUkr ? "Управління васалами" : "Vassal Management";
+                menuElems.add(new Button_DiplomacyAction(Images.diploVassal, vassalTitle, 0, 0, nPosY, menuW - 2, tempElemH, true) {
+                    @Override
+                    public void drawMEH2(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
+                        if (this.menuElemHover != null) {
+                            this.menuElemHover.drawAlwaysBelowMEH(oSB, Menu_InGame_Civ_Actions.this.getPosX() + this.getWidthE() + Core.PADDING + iTranslateX, Touch.getMousePosY());
+                        }
+                    }
+
+                    @Override
+                    public void actionElem(int iID) {
+                        age.of.civilizations2.jakowski.lukasz.Menus.Vassal.Menu_InGame_VassalManager.open();
+                    }
+
+                    @Override
+                    public void buildElemHover() {
+                        boolean ukr = CFG.lang != null && CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
+                        ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                        ArrayList<age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type> nData = new ArrayList<age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type>();
+                        nData.add(new ME_Hover_2Type_Text_Big(ukr ? "Управління васалами" : "Vassal Management", CFG.COLOR_HOVER_TITLE));
+                        nData.add(new ME_Hover_2Type_Image_Big(Images.diploVassal, CFG.PADD, 0));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+                        nData.add(new ME_Hover_2Type_Space());
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+                        nData.add(new ME_Hover_2Type_TextDesc(ukr
+                            ? "Передача провінцій на карті, об'єднання васалів, створення нових васалів, синхронізація та анексія."
+                            : "Map-based province transfer, vassal merging, creation, synchronization, and annexation."));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+                        this.menuElemHover = new ME_Hover_v2(nElements);
+                    }
+                });
+                nPosY += tempElemH;
+            }
         }
         if (!CFG.core.getCivsAtWar(CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId(), CFG.getActiveCivInfoId())) {
             int i2;
@@ -2252,6 +2290,46 @@ extends Menu {
                     nElements.add(new MEHover_2E(nData));
                     nData.clear();
 
+                    this.menuElemHover = new ME_Hover_v2(nElements);
+                }
+            });
+            nPosY += tempElemH;
+        }
+        if (!CFG.SPECTATOR_MODE
+                && CFG.getActiveCivInfoId() != CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId()
+                && CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() == CFG.core.getCiv(CFG.getActiveCivInfoId()).getPuppetOfCiv()) {
+            boolean isUkrManage = CFG.lang != null && CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
+            String sManageTitle = isUkrManage ? "Управління васалом" : "Manage Vassal";
+            menuElems.add(new Button_DiplomacyAction(Images.diploVassal, sManageTitle, 0, 0, nPosY, menuW - 2, tempElemH, true){
+
+                public void drawMEH2(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
+                    if (this.menuElemHover != null) {
+                        this.menuElemHover.drawAlwaysBelowMEH(oSB, Menu_InGame_Civ_Actions.this.getPosX() + this.getWidthE() + Core.PADDING + iTranslateX, Touch.getMousePosY());
+                    }
+                }
+
+                public void actionElem(int iID) {
+                    age.of.civilizations2.jakowski.lukasz.Menus.Vassal.Menu_InGame_VassalManager.openForVassal(CFG.getActiveCivInfoId());
+                }
+
+                public void buildElemHover() {
+                    boolean ukr = CFG.lang != null && CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
+                    int vassalCiv = CFG.getActiveCivInfoId();
+                    ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                    ArrayList<age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type> nData = new ArrayList<age.of.civilizations2.jakowski.lukasz.MenuE_HoverP.ME_Hover_2Type>();
+                    nData.add(new ME_Hover_2Type_Text_Big(ukr ? "Управління васалом" : "Manage Vassal", CFG.COLOR_HOVER_TITLE));
+                    nData.add(new ME_Hover_2Type_Image_Big(Images.diploVassal, CFG.PADD, 0));
+                    nData.add(new ME_Hover_2Type_Flag_Big(vassalCiv, CFG.PADD, 0));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+                    nData.add(new ME_Hover_2Type_Space());
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
+                    nData.add(new ME_Hover_2Type_TextDesc(ukr
+                        ? "Відкриває панель управління васалом: передача провінцій на карті, об'єднання, синхронізація, звільнення та анексія."
+                        : "Open Vassal Management focused on this vassal: map territory transfer, merge, sync, liberate, and annex."));
+                    nElements.add(new MEHover_2E(nData));
+                    nData.clear();
                     this.menuElemHover = new ME_Hover_v2(nElements);
                 }
             });

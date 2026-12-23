@@ -409,6 +409,8 @@ public class Menu_SwitchCountry extends Menu {
                 return;
             }
 
+            age.of.civilizations2.jakowski.lukasz.Menus.Vassal.Menu_InGame_VassalManager.closeIfOpen();
+
             // 1. Знімаємо статус гравця зі старої країни
             if (oldCivID > 0 && oldCivID < CFG.core.getCivsSize()) {
                 CFG.core.getCiv(oldCivID).setIsPlayer(false);
@@ -439,6 +441,7 @@ public class Menu_SwitchCountry extends Menu {
             age.of.civilizations2.jakowski.lukasz.Menus.Empire.Menu_InGame_EmpireStability.close();
             age.of.civilizations2.jakowski.lukasz.Menus.Empire.Menu_AIRecruitControl.close();
             age.of.civilizations2.jakowski.lukasz.Menus.AutoDevelop.Menu_AutoDevelop.close();
+            age.of.civilizations2.jakowski.lukasz.Menus.Vassal.Menu_InGame_VassalManager.closeIfOpen();
 
             // 7. Оновлення карти й туману війни
             CFG.core.buildMoveUnits_JustDraw_AnotherArmies();

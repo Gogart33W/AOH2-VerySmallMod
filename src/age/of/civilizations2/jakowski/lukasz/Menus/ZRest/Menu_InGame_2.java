@@ -10,7 +10,9 @@ import age.of.civilizations2.jakowski.lukasz.Menus.Empire.AIRecruitManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.EmpireStabilityManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.Menu_AIRecruitControl;
 import age.of.civilizations2.jakowski.lukasz.Menus.Empire.Menu_InGame_EmpireStability;
+import age.of.civilizations2.jakowski.lukasz.Menus.Vassal.Menu_InGame_VassalManager;
 import age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalManager;
+import age.of.civilizations2.jakowski.lukasz.Menus.Vassal.VassalReorgManager;
 import com.badlogic.gdx.math.Matrix4;
 
 import age.of.civilizations2.jakowski.lukasz.Button.Button_Rank;
@@ -564,14 +566,33 @@ extends Menu {
         menuElements.add(new Text("", 0, 0));
         menuElements.add(new Text(null, -1, 0, 0, CFG.BUTTON_W, IMGManager.getIMG(Images.topBar).getHeight(), CFG.FONT_BOLD_SMALL){
 
+            private boolean fitsRow0() {
+                int gap = (CFG.GAMEWIDTH <= 1120) ? CFG.PADD * 2 : CFG.PADD * 3;
+                int x0 = Menu_InGame_2.this.getMenuElem(9).getPosXE() + Menu_InGame_2.this.getMenuElem(9).getWidthE() + gap;
+                return x0 + this.getWidthE() <= Menu_InGame_2.this.getTopBarRightLimitX();
+            }
+
             @Override
             public int getPosXE() {
-                return Menu_InGame_2.this.getMenuElem(9).getPosXE() + Menu_InGame_2.this.getMenuElem(9).getWidthE() + CFG.PADD * 3;
+                int gap = (CFG.GAMEWIDTH <= 1120) ? CFG.PADD * 2 : CFG.PADD * 3;
+                int x0 = Menu_InGame_2.this.getMenuElem(9).getPosXE() + Menu_InGame_2.this.getMenuElem(9).getWidthE() + gap;
+                return this.fitsRow0() ? x0 : Menu_InGame_2.this.getMenuElem(8).getPosXE();
+            }
+
+            @Override
+            public int getPosY() {
+                return this.fitsRow0() ? 0 : Menu_InGame_2.this.getOverflowRowY();
             }
 
             @Override
             public int getWidthE() {
-                return this.getTextWidthU() + CFG.PADD * 6;
+                int padW = (CFG.GAMEWIDTH <= 1120) ? CFG.PADD * 2 : CFG.PADD * 6;
+                return this.getTextWidthU() + padW;
+            }
+
+            @Override
+            public int getHeightE() {
+                return this.fitsRow0() ? IMGManager.getIMG(Images.topBar).getHeight() : Menu_InGame_2.this.getOverflowRowH();
             }
 
             @Override
@@ -584,7 +605,7 @@ extends Menu {
                 if (CFG.getIsDesktop()) {
                     ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
                     ArrayList<ME_Hover_2Type> nData = new ArrayList<ME_Hover_2Type>();
-                    boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
+                    boolean isUkr = CFG.lang != null && CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
                     nData.add(new ME_Hover_2Type_Text_Big(isUkr ? "Авто-управління провінціями" : "Province Automation", CFG.COLOR_HOVER_TITLE));
                     nElements.add(new MEHover_2E(nData));
                     nData.clear();
@@ -603,7 +624,7 @@ extends Menu {
             @Override
             public void drawMEH2(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
                 if (this.menuElemHover != null) {
-                    this.menuElemHover.drawAlwaysBelowMEH(oSB, Touch.getMousePosX(), IMGManager.getIMG(Images.topBar).getHeight());
+                    this.menuElemHover.drawAlwaysBelowMEH(oSB, Touch.getMousePosX(), this.getPosY() + this.getHeightE());
                 }
             }
 
@@ -617,14 +638,45 @@ extends Menu {
         });
         menuElements.add(new Text(null, -1, 0, 0, CFG.BUTTON_W, IMGManager.getIMG(Images.topBar).getHeight(), CFG.FONT_BOLD_SMALL){
 
+            private int getRow0CandidateX() {
+                int gap = (CFG.GAMEWIDTH <= 1120) ? CFG.PADD * 2 : CFG.PADD * 3;
+                MenuElemUI e14 = Menu_InGame_2.this.getMenuElem(14);
+                MenuElemUI prev = (e14.getVisibleE() && e14.getPosY() == 0) ? e14 : Menu_InGame_2.this.getMenuElem(9);
+                return prev.getPosXE() + prev.getWidthE() + gap;
+            }
+
+            private boolean fitsRow0() {
+                int x0 = this.getRow0CandidateX();
+                return x0 + this.getWidthE() <= Menu_InGame_2.this.getTopBarRightLimitX();
+            }
+
             @Override
             public int getPosXE() {
-                return Menu_InGame_2.this.getMenuElem(14).getPosXE() + Menu_InGame_2.this.getMenuElem(14).getWidthE() + CFG.PADD * 3;
+                if (this.fitsRow0()) {
+                    return this.getRow0CandidateX();
+                }
+                int gap = (CFG.GAMEWIDTH <= 1120) ? CFG.PADD * 2 : CFG.PADD * 3;
+                MenuElemUI e14 = Menu_InGame_2.this.getMenuElem(14);
+                if (e14.getVisibleE() && e14.getPosY() > 0) {
+                    return e14.getPosXE() + e14.getWidthE() + gap;
+                }
+                return Menu_InGame_2.this.getMenuElem(8).getPosXE();
+            }
+
+            @Override
+            public int getPosY() {
+                return this.fitsRow0() ? 0 : Menu_InGame_2.this.getOverflowRowY();
             }
 
             @Override
             public int getWidthE() {
-                return this.getTextWidthU() + CFG.PADD * 6;
+                int padW = (CFG.GAMEWIDTH <= 1120) ? CFG.PADD * 2 : CFG.PADD * 6;
+                return this.getTextWidthU() + padW;
+            }
+
+            @Override
+            public int getHeightE() {
+                return this.fitsRow0() ? IMGManager.getIMG(Images.topBar).getHeight() : Menu_InGame_2.this.getOverflowRowH();
             }
 
             @Override
@@ -638,7 +690,7 @@ extends Menu {
                     try {
                         int pCiv = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null) ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
                         EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(pCiv);
-                        boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
+                        boolean isUkr = CFG.lang != null && CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
                         ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
                         ArrayList<ME_Hover_2Type> nData = new ArrayList<ME_Hover_2Type>();
 
@@ -702,7 +754,7 @@ extends Menu {
             @Override
             public void drawMEH2(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
                 if (this.menuElemHover != null) {
-                    this.menuElemHover.drawAlwaysBelowMEH(oSB, Touch.getMousePosX(), IMGManager.getIMG(Images.topBar).getHeight());
+                    this.menuElemHover.drawAlwaysBelowMEH(oSB, Touch.getMousePosX(), this.getPosY() + this.getHeightE());
                 }
             }
 
@@ -722,6 +774,120 @@ extends Menu {
                         return CFG.COLOR_NEGATIVE_2;
                     }
                     return CFG.COLOR_GOLD;
+                }
+                return super.getColor(isActive);
+            }
+        });
+        menuElements.add(new Text(null, -1, 0, 0, CFG.BUTTON_W, IMGManager.getIMG(Images.topBar).getHeight(), CFG.FONT_BOLD_SMALL){
+
+            private int getRow0CandidateX() {
+                int gap = (CFG.GAMEWIDTH <= 1120) ? CFG.PADD * 2 : CFG.PADD * 3;
+                MenuElemUI e15 = Menu_InGame_2.this.getMenuElem(15);
+                MenuElemUI e14 = Menu_InGame_2.this.getMenuElem(14);
+                MenuElemUI prev;
+                if (e15.getVisibleE() && e15.getPosY() == 0) {
+                    prev = e15;
+                } else if (e14.getVisibleE() && e14.getPosY() == 0) {
+                    prev = e14;
+                } else {
+                    prev = Menu_InGame_2.this.getMenuElem(9);
+                }
+                return prev.getPosXE() + prev.getWidthE() + gap;
+            }
+
+            private boolean fitsRow0() {
+                int x0 = this.getRow0CandidateX();
+                return x0 + this.getWidthE() <= Menu_InGame_2.this.getTopBarRightLimitX();
+            }
+
+            @Override
+            public int getPosXE() {
+                if (this.fitsRow0()) {
+                    return this.getRow0CandidateX();
+                }
+                int gap = (CFG.GAMEWIDTH <= 1120) ? CFG.PADD * 2 : CFG.PADD * 3;
+                MenuElemUI e15 = Menu_InGame_2.this.getMenuElem(15);
+                MenuElemUI e14 = Menu_InGame_2.this.getMenuElem(14);
+                if (e15.getVisibleE() && e15.getPosY() > 0) {
+                    return e15.getPosXE() + e15.getWidthE() + gap;
+                }
+                if (e14.getVisibleE() && e14.getPosY() > 0) {
+                    return e14.getPosXE() + e14.getWidthE() + gap;
+                }
+                return Menu_InGame_2.this.getMenuElem(8).getPosXE();
+            }
+
+            @Override
+            public int getPosY() {
+                return this.fitsRow0() ? 0 : Menu_InGame_2.this.getOverflowRowY();
+            }
+
+            @Override
+            public int getWidthE() {
+                int padW = (CFG.GAMEWIDTH <= 1120) ? CFG.PADD * 2 : CFG.PADD * 6;
+                return this.getTextWidthU() + padW;
+            }
+
+            @Override
+            public int getHeightE() {
+                return this.fitsRow0() ? IMGManager.getIMG(Images.topBar).getHeight() : Menu_InGame_2.this.getOverflowRowH();
+            }
+
+            @Override
+            public int getSFXElem() {
+                return SFXManager.SFX_CLICK2;
+            }
+
+            @Override
+            public void buildElemHover() {
+                if (CFG.getIsDesktop()) {
+                    try {
+                        int pCiv = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null) ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
+                        int vCount = (pCiv > 0) ? VassalReorgManager.getPlayerVassals(pCiv).size() : 0;
+                        boolean isUkr = CFG.lang != null && CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
+                        ArrayList<MEHover_2E> nElements = new ArrayList<MEHover_2E>();
+                        ArrayList<ME_Hover_2Type> nData = new ArrayList<ME_Hover_2Type>();
+                        nData.add(new ME_Hover_2Type_Text_Big(isUkr ? "Управління васалами" : "Vassal Management", CFG.COLOR_HOVER_TITLE));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+                        nData.add(new ME_Hover_2Type_Space());
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+                        nData.add(new ME_Hover_2Type_Text((isUkr ? "Активних васалів: " : "Active vassals: ") + vCount, Color.WHITE));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+                        nData.add(new ME_Hover_2Type_Text(isUkr ? "Території, об'єднання, створення, синхронізація та анексія." : "Transfer provinces, merge, create, sync, and annex vassals.", CFG.COLOR_POSITIVE));
+                        nElements.add(new MEHover_2E(nData));
+                        nData.clear();
+                        this.menuElemHover = new ME_Hover_v2(nElements);
+                    } catch (Exception ignored) {
+                        this.menuElemHover = null;
+                    }
+                } else {
+                    this.menuElemHover = null;
+                }
+            }
+
+            @Override
+            public void drawMEH2(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
+                if (this.menuElemHover != null) {
+                    this.menuElemHover.drawAlwaysBelowMEH(oSB, Touch.getMousePosX(), this.getPosY() + this.getHeightE());
+                }
+            }
+
+            @Override
+            public boolean getVisibleE() {
+                try {
+                    return !CFG.SPECTATOR_MODE && CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() > 0;
+                } catch (Exception ignored) {
+                    return false;
+                }
+            }
+
+            @Override
+            public Color getColor(boolean isActive) {
+                if (Menu_InGame_VassalManager.isOpen()) {
+                    return isActive ? CFG.COLOR_TEXT_NUM_OF_PROVINCES : CFG.COLOR_TEXT_GREEN;
                 }
                 return super.getColor(isActive);
             }
@@ -1227,17 +1393,47 @@ extends Menu {
         VassalManager.applyDiplomacyValues();
     }
 
+    private int getTopBarRightLimitX() {
+        try {
+            int dateX = (this.getMenuElemsSize() > 4) ? this.getMenuElem(4).getPosXE() : CFG.GAMEWIDTH;
+            if (RTS.isEnabled() && this.getMenuElemsSize() > 11) {
+                return Math.min(dateX, this.getMenuElem(11).getPosXE()) - CFG.PADD;
+            }
+            return dateX - CFG.PADD;
+        } catch (Exception ignored) {
+            return CFG.GAMEWIDTH - CFG.PADD;
+        }
+    }
+
+    private int getOverflowRowY() {
+        try {
+            return IMGManager.getIMG(Images.topBar).getHeight() + 2;
+        } catch (Exception ignored) {
+            return 56;
+        }
+    }
+
+    private int getOverflowRowH() {
+        try {
+            return Math.max(24, IMGManager.getIMG(Images.topBar).getHeight() / 2 + CFG.PADD);
+        } catch (Exception ignored) {
+            return 30;
+        }
+    }
+
     @Override
     public void updateLang() {
         this.getMenuElem(4).setTextE(GameCalendar.getCurrDate());
-        this.getMenuElem(5).setTextE(CFG.lang.get("Turn") + ": " + GameCalendar.TURNID);
-        this.getMenuElem(8).setTextE(CFG.lang.get("Diplomacy"));
-        this.getMenuElem(9).setTextE(CFG.lang.get("MapModes"));
+        this.getMenuElem(5).setTextE((CFG.lang != null ? CFG.lang.get("Turn") : "Turn") + ": " + GameCalendar.TURNID);
+        this.getMenuElem(8).setTextE(CFG.lang != null ? CFG.lang.get("Diplomacy") : "Diplomacy");
+        this.getMenuElem(9).setTextE(CFG.lang != null ? CFG.lang.get("MapModes") : "MapModes");
         if (this.getMenuElemsSize() > 14) {
-            boolean isUkr = CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
-            this.getMenuElem(14).setTextE(isUkr ? "Авто-розвиток" : "Auto-Develop");
+            boolean isUkr = CFG.lang != null && CFG.lang.get("LANGUAGENAME").equalsIgnoreCase("Українська");
+            boolean compact = (CFG.GAMEWIDTH <= 1120);
+            this.getMenuElem(14).setTextE(compact ? (isUkr ? "Авто" : "Auto") : (isUkr ? "Авто-розвиток" : "Auto-Develop"));
         }
         this.updateEmpireIndicatorText(true);
+        this.updateVassalsIndicatorText(true);
     }
 
     private boolean cachedEmpireOverextended = false;
@@ -1266,12 +1462,47 @@ extends Menu {
             EmpireStabilityManager.EmpireStats stats = EmpireStabilityManager.getStats(pCiv);
             this.cachedEmpireOverextended = stats.isOverextended;
             this.cachedEmpireOverPct = stats.overPct;
-            boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
-            if (stats.isOverextended) {
+            boolean isUkr = CFG.lang != null && "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+            boolean compact = (CFG.GAMEWIDTH <= 1120);
+            if (compact) {
+                this.getMenuElem(15).setTextE((isUkr ? "Імп:" : "Emp:") + stats.govLoad + "/" + stats.capacity);
+            } else if (stats.isOverextended) {
                 this.getMenuElem(15).setTextE((isUkr ? "Перенапр.: " : "Overext.: ") + stats.govLoad + "/" + stats.capacity + " (+" + stats.overPct + "%)");
             } else {
                 this.getMenuElem(15).setTextE((isUkr ? "Імперія: " : "Empire: ") + stats.govLoad + "/" + stats.capacity);
             }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private int vassalCacheTurn = -1;
+    private int vassalCacheCiv = -1;
+    private int vassalCacheCount = -1;
+
+    private void updateVassalsIndicatorText(boolean force) {
+        if (this.getMenuElemsSize() <= 16) {
+            return;
+        }
+        try {
+            int pCiv = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null)
+                    ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId()
+                    : -1;
+            int vCount = (pCiv > 0) ? VassalReorgManager.getPlayerVassals(pCiv).size() : 0;
+            if (!force && this.vassalCacheTurn == GameCalendar.TURNID
+                    && this.vassalCacheCiv == pCiv
+                    && this.vassalCacheCount == vCount) {
+                return;
+            }
+            this.vassalCacheTurn = GameCalendar.TURNID;
+            this.vassalCacheCiv = pCiv;
+            this.vassalCacheCount = vCount;
+
+            boolean isUkr = CFG.lang != null && "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+            String label = isUkr ? "Васали" : "Vassals";
+            if (CFG.GAMEWIDTH > 1120 && vCount > 0) {
+                label = label + " (" + vCount + ")";
+            }
+            this.getMenuElem(16).setTextE(label);
         } catch (Exception ignored) {
         }
     }
@@ -1334,26 +1565,48 @@ extends Menu {
         }
         int n = nElemWidthID = this.getMenuElem(10).getVisibleE() ? 10 : 3;
         this.updateEmpireIndicatorText(false);
+        this.updateVassalsIndicatorText(false);
         Menu_AIRecruitControl.syncVisibility();
         if (!MENU_AOC_1) {
-            int extraW = 0;
-            if (this.getMenuElemsSize() > 14) {
-                extraW += this.getMenuElem(14).getWidthE() + CFG.PADD * 3;
+            int bar9Right = this.getMenuElem(9).getPosXE() + this.getMenuElem(9).getWidthE();
+            int maxLeftRight = bar9Right;
+            for (int idx = 14; idx <= 16; idx++) {
+                if (this.getMenuElemsSize() > idx && this.getMenuElem(idx).getVisibleE() && this.getMenuElem(idx).getPosY() == 0) {
+                    maxLeftRight = Math.max(maxLeftRight, this.getMenuElem(idx).getPosXE() + this.getMenuElem(idx).getWidthE());
+                }
             }
-            if (this.getMenuElemsSize() > 15 && this.getMenuElem(15).getVisibleE()) {
-                extraW += this.getMenuElem(15).getWidthE() + CFG.PADD * 3;
-            }
+            int extraW = Math.max(0, maxLeftRight - bar9Right);
             IMGManager.getIMG(Images.topBar2).draw2(oSB, iTranslateX + this.getMenuElem(8).getPosXE(), iTranslateY, this.getMenuElem(8).getWidthE() + this.getMenuElem(9).getWidthE() + extraW + CFG.topBox.topBarPaddingRight, IMGManager.getIMG(Images.topBar2).getHeight(), true, false);
             if (this.getMenuElemsSize() > 14) {
-                int sepX = iTranslateX + this.getMenuElem(9).getPosXE() + this.getMenuElem(9).getWidthE() + CFG.PADD;
                 int topBarH = IMGManager.getIMG(Images.topBar).getHeight();
                 oSB.setColor(new Color(1.0f, 1.0f, 1.0f, 0.22f));
-                IMGManager.getIMG(Images.pix255).draw(oSB, sepX, iTranslateY + CFG.PADD * 2, 1, topBarH - CFG.PADD * 4);
-                if (this.getMenuElemsSize() > 15 && this.getMenuElem(15).getVisibleE()) {
-                    int sepX2 = iTranslateX + this.getMenuElem(14).getPosXE() + this.getMenuElem(14).getWidthE() + CFG.PADD;
+                if (this.getMenuElem(14).getVisibleE() && this.getMenuElem(14).getPosY() == 0) {
+                    int sepX = iTranslateX + this.getMenuElem(9).getPosXE() + this.getMenuElem(9).getWidthE() + CFG.PADD;
+                    IMGManager.getIMG(Images.pix255).draw(oSB, sepX, iTranslateY + CFG.PADD * 2, 1, topBarH - CFG.PADD * 4);
+                }
+                if (this.getMenuElemsSize() > 15 && this.getMenuElem(15).getVisibleE() && this.getMenuElem(15).getPosY() == 0) {
+                    MenuElemUI prev15 = (this.getMenuElem(14).getVisibleE() && this.getMenuElem(14).getPosY() == 0) ? this.getMenuElem(14) : this.getMenuElem(9);
+                    int sepX2 = iTranslateX + prev15.getPosXE() + prev15.getWidthE() + CFG.PADD;
                     IMGManager.getIMG(Images.pix255).draw(oSB, sepX2, iTranslateY + CFG.PADD * 2, 1, topBarH - CFG.PADD * 4);
                 }
+                if (this.getMenuElemsSize() > 16 && this.getMenuElem(16).getVisibleE() && this.getMenuElem(16).getPosY() == 0) {
+                    MenuElemUI prev16 = (this.getMenuElemsSize() > 15 && this.getMenuElem(15).getVisibleE() && this.getMenuElem(15).getPosY() == 0)
+                            ? this.getMenuElem(15)
+                            : ((this.getMenuElem(14).getVisibleE() && this.getMenuElem(14).getPosY() == 0) ? this.getMenuElem(14) : this.getMenuElem(9));
+                    int sepX3 = iTranslateX + prev16.getPosXE() + prev16.getWidthE() + CFG.PADD;
+                    IMGManager.getIMG(Images.pix255).draw(oSB, sepX3, iTranslateY + CFG.PADD * 2, 1, topBarH - CFG.PADD * 4);
+                }
                 oSB.setColor(Color.WHITE);
+            }
+            for (int idx = 14; idx <= 16; idx++) {
+                if (this.getMenuElemsSize() > idx && this.getMenuElem(idx).getVisibleE() && this.getMenuElem(idx).getPosY() > 0) {
+                    MenuElemUI el = this.getMenuElem(idx);
+                    oSB.setColor(new Color(0.06f, 0.08f, 0.13f, 0.90f));
+                    IMGManager.getIMG(Images.pix255).draw(oSB, iTranslateX + el.getPosXE() - CFG.PADD, iTranslateY + el.getPosY(), el.getWidthE() + CFG.PADD * 2, el.getHeightE());
+                    oSB.setColor(new Color(0.35f, 0.45f, 0.62f, 0.65f));
+                    IMGManager.getIMG(Images.pix255).draw(oSB, iTranslateX + el.getPosXE() - CFG.PADD, iTranslateY + el.getPosY() + el.getHeightE() - 1, el.getWidthE() + CFG.PADD * 2, 1);
+                    oSB.setColor(Color.WHITE);
+                }
             }
             IMGManager.getIMG(Images.topBar2).draw2(oSB, iTranslateX + this.getMenuElem(nElemWidthID).getPosXE() + this.getMenuElem(nElemWidthID).getWidthE(), iTranslateY, this.getMenuElem(8).getWidthE(), IMGManager.getIMG(Images.topBar2).getHeight(), true, false);
             IMGManager.getIMG(Images.topBar).draw2(oSB, iTranslateX, iTranslateY, this.getMenuElem(nElemWidthID).getPosXE() + this.getMenuElem(nElemWidthID).getWidthE() + CFG.topBox.topBarPaddingRight, IMGManager.getIMG(Images.topBar).getHeight(), true, false);
@@ -1576,6 +1829,18 @@ extends Menu {
             case 15: {
                 this.updateEmpireIndicatorText(true);
                 Menu_InGame_EmpireStability.open();
+                if (CFG.gameAction.getActiveTurnStateID() == GameAction.TurnStates.INPUT_ORDERS) {
+                    this.getMenuElem(iID).buildElemHover();
+                }
+                break;
+            }
+            case 16: {
+                this.updateVassalsIndicatorText(true);
+                if (Menu_InGame_VassalManager.isOpen()) {
+                    Menu_InGame_VassalManager.closeIfOpen();
+                } else {
+                    Menu_InGame_VassalManager.open();
+                }
                 if (CFG.gameAction.getActiveTurnStateID() == GameAction.TurnStates.INPUT_ORDERS) {
                     this.getMenuElem(iID).buildElemHover();
                 }
