@@ -149,7 +149,7 @@ public class PeaceTreaty_Data {
                     try {
                         if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)i2)).iCivID != nCivID) continue;
                         for (o = 0; o < this.peaceTreatyGD.civsDemandsAggressors.size(); ++o) {
-                            if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)o)).iWillBecomeVassalOfCivID >= 0 || this.getVassalization_Cost(((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)o)).iCivID) > pointsLeft) continue;
+                            if (this.isHumanCiv(((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)o)).iCivID) || ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)o)).iWillBecomeVassalOfCivID >= 0 || this.getVassalization_Cost(((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)o)).iCivID) > pointsLeft) continue;
                             canVassalizeCivs.add(((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)o)).iCivID);
                         }
                         doneCheck = true;
@@ -164,7 +164,7 @@ public class PeaceTreaty_Data {
                         for (i2 = 0; i2 < this.peaceTreatyGD.civsDemandsAggressors.size(); ++i2) {
                             if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsAggressors.get((int)i2)).iCivID != nCivID) continue;
                             for (o = 0; o < this.peaceTreatyGD.civsDemandsDefenders.size(); ++o) {
-                                if (((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)o)).iWillBecomeVassalOfCivID >= 0 || this.getVassalization_Cost(((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)o)).iCivID) > pointsLeft) continue;
+                                if (this.isHumanCiv(((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)o)).iCivID) || ((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)o)).iWillBecomeVassalOfCivID >= 0 || this.getVassalization_Cost(((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)o)).iCivID) > pointsLeft) continue;
                                 canVassalizeCivs.add(((PeaceTreaty_Demands)this.peaceTreatyGD.civsDemandsDefenders.get((int)o)).iCivID);
                             }
                             doneCheck = true;
@@ -334,6 +334,11 @@ public class PeaceTreaty_Data {
                     }
                 }
                 if (!isOccupied && !isGoalTarget && !hasCore && !isTrueOwner) {
+                    continue;
+                }
+                // ШІ може вимагати лише ті землі, які його сторона реально утримує (окупувала).
+                // Вільні провінції (напр. Косово/Сербія, які ніхто не захопив) не забираються «за ядро» чи «за мету».
+                if (!wildMode && !this.isHeldByAISide(nCivID, pID)) {
                     continue;
                 }
 
@@ -2552,6 +2557,30 @@ public class PeaceTreaty_Data {
         }
     }
 
+    /**
+     * Чи утримує сторона ШІ (nCivID або його союзники у цій війні) цю провінцію фактично (окупація),
+     * тобто чи має він на неї «право переможця».
+     */
+    private boolean isHeldByAISide(int nCivID, int pID) {
+        try {
+            if (pID < 0 || CFG.core.getProv(pID) == null) return false;
+            int controller = CFG.core.getProv(pID).getCivId();
+            int trueOwner = CFG.core.getProv(pID).getTrueOwnerOfProv();
+            if (controller <= 0 || controller == trueOwner) return false;
+            return controller == nCivID || !this.isOpposingSide(nCivID, controller);
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private boolean isHumanCiv(int civID) {
+        try {
+            return civID > 0 && civID < CFG.core.getCivsSize() && CFG.core.getCiv(civID) != null && CFG.core.getCiv(civID).getIsPlayer();
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
     private boolean tryReturnThirdPartyCore(int winnerCivID, int pointsLeft) {
         try {
             PeaceTreaty_Demands winDemands = this.getDemandsObj(winnerCivID);
@@ -2568,6 +2597,7 @@ public class PeaceTreaty_Data {
                 if (cost <= 0 || pointsLeft < cost) continue;
                 int loserCivID = CFG.core.getProv(pID).getTrueOwnerOfProv();
                 if (loserCivID <= 0 || loserCivID == winnerCivID || !oppCivs.contains(loserCivID)) continue;
+                if (!this.isHeldByAISide(winnerCivID, pID)) continue;
                 if (CFG.core.getProv(pID).getCores() == null) continue;
                 int cSize = CFG.core.getProv(pID).getCores().getCivsSize();
                 for (int c = 0; c < cSize; c++) {
@@ -2597,7 +2627,7 @@ public class PeaceTreaty_Data {
             if (opp == null) return false;
             for (int i = 0; i < opp.size(); i++) {
                 PeaceTreaty_Demands loserD = opp.get(i);
-                if (loserD == null || loserD.lReleasableCivs == null) continue;
+                if (loserD == null || loserD.lReleasableCivs == null || this.isHumanCiv(loserD.iCivID)) continue;
                 for (int j = 0; j < loserD.lReleasableCivs.size(); j++) {
                     PeaceTreaty_ReleaseableVassals rv = loserD.lReleasableCivs.get(j);
                     if (rv != null && rv.iReleasesToCivID <= 0 && rv.getScoreValue() <= pointsLeft) {
@@ -2619,7 +2649,7 @@ public class PeaceTreaty_Data {
             if (opp == null) return false;
             for (int i = 0; i < opp.size(); i++) {
                 PeaceTreaty_Demands loserD = opp.get(i);
-                if (loserD != null && loserD.iPaysWarReparationsToCivID <= 0) {
+                if (loserD != null && loserD.iPaysWarReparationsToCivID <= 0 && !this.isHumanCiv(loserD.iCivID)) {
                     int cost = this.getWarReparation_Cost(loserD.iCivID);
                     if (pointsLeft >= cost) {
                         int res = this.takeWarReparations(loserD.iCivID, winnerCivID, winnerCivID);
