@@ -88,8 +88,15 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
         int tabH = Math.max(CFG.BUTTON_H * 3 / 5, CFG.TEXT_HEIGHT_DEFAULT + CFG.PADD * 4);
         int halfW = (tempW - CFG.PADD * 3) / 2;
 
-        // 1 & 2. Вкладки: Вороги / Союзники
-        menuElements.add(new TabButton(isUkr ? "Вороги" : "Enemies", CFG.PADD, tPosY, halfW, tabH, activeTab == 0) {
+        PeaceTreaty_Data pt = CFG.peaceTreatyData;
+        final int playerCivID = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null)
+                ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
+        final List<PeaceTreaty_Data.AIClaim> aiClaims = (pt != null && pt.peaceTreatyGD != null && playerCivID > 0)
+                ? pt.getAIClaimsAgainst(playerCivID) : new ArrayList<PeaceTreaty_Data.AIClaim>();
+
+        // 1-3. Вкладки: Вороги / Союзники / Вимоги до вас
+        int tabW = (tempW - CFG.PADD * 4) / 3;
+        menuElements.add(new TabButton(isUkr ? "Вороги" : "Enemies", CFG.PADD, tPosY, tabW, tabH, activeTab == 0) {
             @Override
             public void actionElem(int iID) {
                 if (activeTab != 0) {
@@ -99,7 +106,7 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                 }
             }
         });
-        menuElements.add(new TabButton(isUkr ? "Союзники" : "Allies", CFG.PADD * 2 + halfW, tPosY, tempW - CFG.PADD * 3 - halfW, tabH, activeTab == 1) {
+        menuElements.add(new TabButton(isUkr ? "Союзники" : "Allies", CFG.PADD * 2 + tabW, tPosY, tabW, tabH, activeTab == 1) {
             @Override
             public void actionElem(int iID) {
                 if (activeTab != 1) {
@@ -109,11 +116,18 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                 }
             }
         });
+        menuElements.add(new TabButton((isUkr ? "До вас" : "Claims") + (aiClaims.isEmpty() ? "" : " (" + aiClaims.size() + ")"),
+                CFG.PADD * 3 + tabW * 2, tPosY, tempW - CFG.PADD * 4 - tabW * 2, tabH, activeTab == 2) {
+            @Override
+            public void actionElem(int iID) {
+                if (activeTab != 2) {
+                    activeTab = 2;
+                    CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
+                    CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
+                }
+            }
+        });
         tPosY += tabH + CFG.PADD;
-
-        PeaceTreaty_Data pt = CFG.peaceTreatyData;
-        final int playerCivID = (CFG.core != null && CFG.core.getPlayer(CFG.PLAYER_TURN_ID) != null)
-                ? CFG.core.getPlayer(CFG.PLAYER_TURN_ID).getCivId() : -1;
 
         boolean playerIsDefender = false;
         if (pt != null && pt.peaceTreatyGD != null) {
@@ -139,6 +153,27 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                     forecast.hoverDesc
             ));
             tPosY += tabH + CFG.PADD;
+            if (!aiClaims.isEmpty() && activeTab != 2) {
+                menuElements.add(new CompactRowButton(
+                        -1,
+                        (isUkr ? "⚠ Ворог вимагає від вас: " : "⚠ Enemy demands from you: ") + aiClaims.size(),
+                        "",
+                        0, tPosY, tempW, tabH,
+                        true,
+                        true,
+                        CFG.COLOR_NEGATIVE_2,
+                        isUkr ? "Перегляньте, що саме ворог забирає у вас, і відхиліть зайве перед підписанням миру. Натисніть, щоб відкрити список."
+                              : "Review exactly what the enemy takes from you and reject unwanted terms before signing. Click to open the list."
+                ) {
+                    @Override
+                    public void actionElem(int iID) {
+                        activeTab = 2;
+                        CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
+                        CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
+                    }
+                });
+                tPosY += tabH + CFG.PADD;
+            }
         }
 
         if (pt != null && pt.peaceTreatyGD != null && playerCivID > 0) {
@@ -400,7 +435,7 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                     // Чіткий візуальний відступ між блоками країн
                     tPosY += CFG.PADD * 3;
                 }
-            } else {
+            } else if (activeTab == 1) {
                 // ВКЛАДКА 2: СОЮЗНИКИ (передача ворожих земель союзникам)
                 for (int i = 0; i < allyDemands.size(); i++) {
                     PeaceTreaty_Demands allyD = allyDemands.get(i);
@@ -485,6 +520,85 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                     }
 
                     tPosY += CFG.PADD * 3;
+                }
+            } else {
+                // ВКЛАДКА 3: ВИМОГИ ВОРОГА ДО ВАС — видно все, що ворог забирає, і можна відхилити
+                if (aiClaims.isEmpty()) {
+                    menuElements.add(new CompactRowButton(
+                            -1,
+                            isUkr ? "Ворог нічого у вас не вимагає" : "The enemy demands nothing from you",
+                            "",
+                            0, tPosY, tempW, elemH,
+                            true, false, CFG.COLOR_POSITIVE, ""
+                    ));
+                    tPosY += elemH;
+                } else {
+                    menuElements.add(new CompactRowButton(
+                            -1,
+                            isUkr ? "✕ Відхилити всі вимоги ворога" : "✕ Reject all enemy demands",
+                            "",
+                            0, tPosY, tempW, elemH,
+                            false, true, CFG.COLOR_NEGATIVE_2,
+                            isUkr ? "Ворог відмовиться від усіх вимог до вас. Чи погодиться він на такий мир — дивіться прогноз угорі."
+                                  : "The enemy drops all demands against you. See the forecast on top for whether it will accept."
+                    ) {
+                        @Override
+                        public void actionElem(int iID) {
+                            CFG.peaceTreatyData.vetoAllAIClaims(playerCivID);
+                            CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
+                            CFG.menus.rebuildInGame_PeaceTreaty_Scores();
+                            CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
+                        }
+                    });
+                    tPosY += elemH;
+
+                    boolean claimAlt = true;
+                    for (final PeaceTreaty_Data.AIClaim claim : aiClaims) {
+                        String victim = (CFG.core.getCiv(claim.victimCivID) != null) ? CFG.core.getCiv(claim.victimCivID).getCivName() : "";
+                        String label;
+                        String desc;
+                        switch (claim.type) {
+                            case PeaceTreaty_Data.CLAIM_PROVINCE: {
+                                String pName = CFG.core.getProv(claim.provID).getName();
+                                label = (isUkr ? "Земля: " : "Land: ") + (pName != null && !pName.isEmpty() ? pName : ("#" + claim.provID));
+                                desc = (isUkr ? "Ворог забирає провінцію (власник: " : "Enemy takes a province (owner: ") + victim + (isUkr ? "). Натисніть, щоб відхилити." : "). Click to reject.");
+                                break;
+                            }
+                            case PeaceTreaty_Data.CLAIM_VASSALIZE:
+                                label = (isUkr ? "Васалізація: " : "Vassalize: ") + victim;
+                                desc = isUkr ? "Ворог робить державу васалом. Натисніть, щоб відхилити." : "Enemy vassalizes this state. Click to reject.";
+                                break;
+                            case PeaceTreaty_Data.CLAIM_REPARATIONS:
+                                label = (isUkr ? "Репарації: " : "Reparations: ") + victim;
+                                desc = isUkr ? "Держава платитиме ворогу репарації. Натисніть, щоб відхилити." : "State pays reparations to the enemy. Click to reject.";
+                                break;
+                            case PeaceTreaty_Data.CLAIM_GOVERNMENT:
+                                label = (isUkr ? "Зміна ладу: " : "Change gov.: ") + victim;
+                                desc = isUkr ? "Ворог змінює форму правління. Натисніть, щоб відхилити." : "Enemy changes the government. Click to reject.";
+                                break;
+                            default:
+                                label = (isUkr ? "Зміна релігії: " : "Change religion: ") + victim;
+                                desc = isUkr ? "Ворог змінює релігію. Натисніть, щоб відхилити." : "Enemy changes the religion. Click to reject.";
+                                break;
+                        }
+                        menuElements.add(new CompactRowButton(
+                                claim.aiCivID,
+                                label,
+                                "" + pt.getAIClaimCost(claim),
+                                0, tPosY, tempW, elemH,
+                                claimAlt, true, CFG.COLOR_NEGATIVE_2, desc
+                        ) {
+                            @Override
+                            public void actionElem(int iID) {
+                                CFG.peaceTreatyData.vetoAIClaim(claim);
+                                CFG.SFXManager.playSound(SFXManager.SFX_CLICK2);
+                                CFG.menus.rebuildInGame_PeaceTreaty_Scores();
+                                CFG.menus.rebuildInGame_PeaceTreaty_Provinces();
+                            }
+                        });
+                        tPosY += elemH;
+                        claimAlt = !claimAlt;
+                    }
                 }
             }
         }
