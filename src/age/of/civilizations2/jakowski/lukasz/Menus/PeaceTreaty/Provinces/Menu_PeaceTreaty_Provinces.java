@@ -572,6 +572,12 @@ public class Menu_PeaceTreaty_Provinces extends Menu {
                                 label = (isUkr ? "Репарації: " : "Reparations: ") + victim;
                                 desc = isUkr ? "Держава платитиме ворогу репарації. Натисніть, щоб відхилити." : "State pays reparations to the enemy. Click to reject.";
                                 break;
+                            case PeaceTreaty_Data.CLAIM_RELEASE: {
+                                String rName = (CFG.core.getCiv(claim.provID) != null) ? CFG.core.getCiv(claim.provID).getCivName() : ("#" + claim.provID);
+                                label = (isUkr ? "Новий васал: " : "New vassal: ") + rName;
+                                desc = (isUkr ? "Ворог створює з ваших земель державу-васала. Натисніть, щоб відхилити." : "Enemy creates a puppet state from your lands. Click to reject.");
+                                break;
+                            }
                             case PeaceTreaty_Data.CLAIM_GOVERNMENT:
                                 label = (isUkr ? "Зміна ладу: " : "Change gov.: ") + victim;
                                 desc = isUkr ? "Ворог змінює форму правління. Натисніть, щоб відхилити." : "Enemy changes the government. Click to reject.";
