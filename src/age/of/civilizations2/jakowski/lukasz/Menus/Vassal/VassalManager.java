@@ -120,16 +120,40 @@ public class VassalManager {
                 timersLoaded = true;
                 loadVassalTimers();
             }
+            java.util.HashSet<Integer> aliveOrOccupied = new java.util.HashSet<Integer>();
+            int totalProvs = CFG.core.getProvinSize();
+            for (int p = 0; p < totalProvs; p++) {
+                if (CFG.core.getProv(p) == null) continue;
+                int cOwn = CFG.core.getProv(p).getCivId();
+                if (cOwn > 0) aliveOrOccupied.add(cOwn);
+                int tOwn = CFG.core.getProv(p).getTrueOwnerOfProv();
+                if (tOwn > 0) aliveOrOccupied.add(tOwn);
+            }
             boolean timersChanged = false;
             for (int i = 1; i < CFG.core.getCivsSize(); i++) {
-                if (CFG.core.getCiv(i).getNumOfProvs() <= 0) {
+                if (CFG.core.getCiv(i) == null) continue;
+                boolean hasAnyLand = (CFG.core.getCiv(i).getNumOfProvs() > 0) || aliveOrOccupied.contains(i);
+                if (!hasAnyLand) {
                     knownLords.remove(i);
                     vassalStartYear.remove(i);
                     vassalStartTurn.remove(i);
                     continue;
                 }
                 int lordID = CFG.core.getCiv(i).getPuppetOfCiv();
-                if (lordID > 0 && lordID != i && lordID < CFG.core.getCivsSize() && CFG.core.getCiv(lordID).getNumOfProvs() > 0) {
+                // Якщо васала повністю окупували / капітулювали (numOfProvs == 0), не дозволяємо скинути його васалітет
+                if ((lordID <= 0 || lordID == i) && CFG.core.getCiv(i).getNumOfProvs() <= 0) {
+                    Integer savedLord = knownLords.get(i);
+                    if (savedLord != null && savedLord > 0 && savedLord != i && savedLord < CFG.core.getCivsSize()
+                            && CFG.core.getCiv(savedLord) != null
+                            && (CFG.core.getCiv(savedLord).getNumOfProvs() > 0 || aliveOrOccupied.contains(savedLord))) {
+                        CFG.core.getCiv(i).setPuppetOfCivId(savedLord);
+                        lordID = savedLord;
+                    }
+                }
+                boolean lordAlive = (lordID > 0 && lordID != i && lordID < CFG.core.getCivsSize()
+                        && CFG.core.getCiv(lordID) != null
+                        && (CFG.core.getCiv(lordID).getNumOfProvs() > 0 || aliveOrOccupied.contains(lordID)));
+                if (lordAlive) {
                     // Якщо сам сюзерен є чиїмось васалом — піднімаємося до найвищого незалежного сюзерена
                     int topLord = lordID;
                     int steps = 0;
@@ -138,7 +162,7 @@ public class VassalManager {
                         if (parent <= 0 || parent >= CFG.core.getCivsSize() || parent == topLord || parent == i) {
                             break;
                         }
-                        if (CFG.core.getCiv(parent).getNumOfProvs() <= 0) {
+                        if (CFG.core.getCiv(parent) == null || (CFG.core.getCiv(parent).getNumOfProvs() <= 0 && !aliveOrOccupied.contains(parent))) {
                             break;
                         }
                         topLord = parent;
@@ -164,9 +188,11 @@ public class VassalManager {
                         }
                         timersChanged = true;
                     }
-                    syncVassalWithLord(lordID, i);
+                    if (CFG.core.getCiv(i).getNumOfProvs() > 0 && CFG.core.getCiv(lordID).getNumOfProvs() > 0) {
+                        syncVassalWithLord(lordID, i);
+                    }
                 } else {
-                    if (lordID > 0 && lordID != i && (lordID >= CFG.core.getCivsSize() || CFG.core.getCiv(lordID) == null || CFG.core.getCiv(lordID).getNumOfProvs() <= 0)) {
+                    if (lordID > 0 && lordID != i && (lordID >= CFG.core.getCivsSize() || CFG.core.getCiv(lordID) == null || (CFG.core.getCiv(lordID).getNumOfProvs() <= 0 && !aliveOrOccupied.contains(lordID)))) {
                         CFG.core.getCiv(i).setPuppetOfCivId(i);
                         onVassalLiberated(i);
                     }

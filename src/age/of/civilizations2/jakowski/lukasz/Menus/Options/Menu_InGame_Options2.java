@@ -294,11 +294,8 @@ public class Menu_InGame_Options2 extends Menu {
                         ? (wild ? "Режим: Дикий хаос (УВІМК.)" : "Режим: Реалізм (стандарт)")
                         : (wild ? "Mode: Wild Chaos (ON)" : "Mode: Realistic (Default)")
         );
-        boolean hasPreset = new java.io.File("new_game_preset.cfg").exists();
         this.getMenuElem(11).setTextE(
-                isUkr
-                        ? (hasPreset ? "Оновити шаблон нової гри" : "Зберегти шаблон нової гри")
-                        : (hasPreset ? "Update New Game Preset" : "Save New Game Preset")
+                isUkr ? "Налаштування партії" : "Game Settings"
         );
     }
 
@@ -393,7 +390,8 @@ public class Menu_InGame_Options2 extends Menu {
                 break;
             }
             case 11: {
-                NewGamePresetManager.savePreset(true);
+                CFG.menus.setVisible_InGame_Options(false);
+                Menu_InGame_GameSettings.open();
                 break;
             }
             case 12: {

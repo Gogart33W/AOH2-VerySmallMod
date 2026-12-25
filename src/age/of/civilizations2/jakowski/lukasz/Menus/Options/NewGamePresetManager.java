@@ -1,13 +1,23 @@
 package age.of.civilizations2.jakowski.lukasz.Menus.Options;
 
+import age.of.civilizations2.jakowski.lukasz.Button.Classic.Button_Classic;
+import age.of.civilizations2.jakowski.lukasz.Button.MenuElemUI;
 import age.of.civilizations2.jakowski.lukasz.CFG;
 import age.of.civilizations2.jakowski.lukasz.GameCalendar;
+import age.of.civilizations2.jakowski.lukasz.IMGManager;
+import age.of.civilizations2.jakowski.lukasz.Images;
+import age.of.civilizations2.jakowski.lukasz.Menu;
+import age.of.civilizations2.jakowski.lukasz.MenuManager;
 import age.of.civilizations2.jakowski.lukasz.SFXManager;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
+import java.lang.reflect.Field;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -181,6 +191,138 @@ public class NewGamePresetManager {
             return true;
         } catch (Exception ignored) {
             return false;
+        }
+    }
+
+    private static boolean presetAppliedOnFirstOpen = false;
+    private static Menu lastPatchedMenu = null;
+    private static int lastSaveBtnID = -1;
+    private static int lastLoadBtnID = -1;
+
+    public static void onNewGameOptionsVisible(Menu menu, boolean visible) {
+        if (!visible) return;
+        onNewGameOptionsVisible(menu);
+    }
+
+    public static void onNewGameOptionsVisible(Menu menu) {
+        if (menu == null) return;
+        try {
+            if (!presetAppliedOnFirstOpen && hasPreset()) {
+                presetAppliedOnFirstOpen = true;
+                if (loadPreset(false)) {
+                    if (rebuildCreateNewGameOptions()) {
+                        return;
+                    }
+                }
+            }
+
+            if (menu == lastPatchedMenu && lastSaveBtnID >= 0 && lastSaveBtnID < menu.getMenuElemsSize()) {
+                return;
+            }
+
+            boolean isUkr = CFG.lang != null && "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+            int elemsSize = menu.getMenuElemsSize();
+            int startY = CFG.PADD * 2;
+            int btnX = CFG.PADD;
+            int btnW = Math.max(120, menu.getWidthM() - CFG.PADD * 2);
+            if (elemsSize > 0) {
+                MenuElemUI last = menu.getMenuElem(elemsSize - 1);
+                startY = last.getPosY() + last.getHeightE() + CFG.PADD * 2;
+                btnX = Math.max(CFG.PADD, last.getPosXE());
+                btnW = Math.max(120, last.getWidthE());
+            }
+            int btnH = Math.max(CFG.BUTTON_H * 4 / 5, CFG.TEXT_HEIGHT_DEFAULT + CFG.PADD * 4);
+            int gap = CFG.PADD;
+            int halfW = (btnW - gap) / 2;
+
+            String saveTxt = isUkr ? "Зберегти пресет" : "Save Preset";
+            String loadTxt = isUkr ? "Завантажити пресет" : "Load Preset";
+
+            MenuElemUI saveBtn = new PresetActionButton(saveTxt, btnX, startY, halfW, btnH, new Color(0.16f, 0.36f, 0.22f, 0.96f), CFG.COLOR_POSITIVE);
+            MenuElemUI loadBtn = new PresetActionButton(loadTxt, btnX + halfW + gap, startY, btnW - halfW - gap, btnH, new Color(0.16f, 0.26f, 0.42f, 0.96f), CFG.COLOR_GOLD);
+
+            menu.menuElem.add(saveBtn);
+            lastSaveBtnID = menu.menuElem.size() - 1;
+            menu.menuElem.add(loadBtn);
+            lastLoadBtnID = menu.menuElem.size() - 1;
+            lastPatchedMenu = menu;
+            menu.updateScrollable();
+        } catch (Exception ex) {
+            CFG.exceptionStack(ex);
+        }
+    }
+
+    public static boolean handleNewGameOptionsClick(Menu menu, int iID) {
+        if (menu == null || menu != lastPatchedMenu) return false;
+        if (iID == lastSaveBtnID) {
+            savePreset(true);
+            return true;
+        }
+        if (iID == lastLoadBtnID) {
+            if (loadPreset(true)) {
+                rebuildCreateNewGameOptions();
+            } else if (CFG.toastM != null && CFG.lang != null) {
+                boolean isUkr = "Українська".equalsIgnoreCase(CFG.lang.get("LANGUAGENAME"));
+                CFG.toastM.addM(isUkr ? "Збереженого пресету ще немає!" : "No saved preset found yet!", CFG.COLOR_NEGATIVE_2);
+                CFG.toastM.setTimeInView(3000);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    @SuppressWarnings("unchecked")
+    public static boolean rebuildCreateNewGameOptions() {
+        try {
+            if (CFG.menus == null) return false;
+            Field fMenus = MenuManager.class.getDeclaredField("menus");
+            fMenus.setAccessible(true);
+            List<List<Menu>> allMenus = (List<List<Menu>>) fMenus.get(CFG.menus);
+            int viewID = CFG.menus.getFromViewID();
+            if (allMenus == null || viewID < 0 || viewID >= allMenus.size()) return false;
+            int idx = CFG.menus.CREATE_NEW_GAME_OPTIONS;
+            List<Menu> viewList = allMenus.get(viewID);
+            if (viewList == null || idx < 0 || idx >= viewList.size()) return false;
+
+            Menu_CreateNewGame_Options2 fresh = new Menu_CreateNewGame_Options2();
+            viewList.set(idx, fresh);
+            lastPatchedMenu = null;
+            lastSaveBtnID = -1;
+            lastLoadBtnID = -1;
+            fresh.setVisibleM(true);
+            return true;
+        } catch (Exception ex) {
+            CFG.exceptionStack(ex);
+            return false;
+        }
+    }
+
+    private static class PresetActionButton extends Button_Classic {
+        private final Color bgColor;
+        private final Color borderColor;
+
+        PresetActionButton(String text, int x, int y, int w, int h, Color bgColor, Color borderColor) {
+            super(text, CFG.FONT_BOLD_SMALL, x, y, w, h, true);
+            this.bgColor = bgColor;
+            this.borderColor = borderColor;
+        }
+
+        @Override
+        public void drawButtonBGE(SpriteBatch oSB, int iTranslateX, int iTranslateY, boolean isActive) {
+            int x = this.getPosXE() + iTranslateX;
+            int y = this.getPosY() + iTranslateY;
+            int w = this.getWidthE();
+            int h = this.getHeightE();
+            if (isActive) {
+                oSB.setColor(new Color(Math.min(1f, bgColor.r + 0.08f), Math.min(1f, bgColor.g + 0.08f), Math.min(1f, bgColor.b + 0.08f), 0.98f));
+            } else {
+                oSB.setColor(bgColor);
+            }
+            IMGManager.getIMG(Images.pix255).draw(oSB, x, y, w, h);
+            oSB.setColor(borderColor);
+            IMGManager.getIMG(Images.pix255).draw(oSB, x, y, w, 1);
+            IMGManager.getIMG(Images.pix255).draw(oSB, x, y + h - 1, w, 1);
+            oSB.setColor(Color.WHITE);
         }
     }
 }
